@@ -85,7 +85,14 @@ public class CaptureXQ2 {
                 + ", " + System.getProperty("os.name"));
 
         port = new SerialPort(args[0]);
-        port.openPort();
+        try {
+            port.openPort();
+        } catch (jssc.SerialPortException e) {
+            System.err.println("Could not open " + args[0] + ": " + e.getExceptionType());
+            System.err.println("Serial ports on this computer: "
+                    + String.join(", ", jssc.SerialPortList.getPortNames()));
+            System.exit(1);
+        }
         port.setParams(SerialPort.BAUDRATE_57600, SerialPort.DATABITS_8,
                 SerialPort.STOPBITS_1, SerialPort.PARITY_NONE);
         port.setFlowControlMode(SerialPort.FLOWCONTROL_NONE);
