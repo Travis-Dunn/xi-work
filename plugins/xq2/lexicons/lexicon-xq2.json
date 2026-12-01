@@ -1,0 +1,271 @@
+{
+	"lexiconSpecificationVersion": "0.2.0",
+	"lexiconVersion": "0.1.0",
+	"deviceName": "iMet-XQ2",
+	"deviceID": 1,
+	"pluginFileName": "XQ2Plugin.jar",
+	"protocol": "serial",
+	"protocolTokens": {
+		"serial_port": -1,
+		"serial_baud": 57600
+	},
+	"description": "Self-contained pressure, temperature, humidity and GPS sensor with internal memory, for UAVs.",
+	"messages": [
+		{
+			"messageName": "acknowledgeDevice",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": false,
+				"messageType_p": false
+			},
+			"messageDescription": "Query the device for acknowledgement",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "The XQ2 has no acknowledge command, so this sends /SRN? and reports whether it was answered. 1=device answered, 0=it did not."
+		},
+		{
+			"messageName": "serialNumber",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query the device's serial number",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1,
+				"argument_c": "int",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/SRN command. An unsigned 32 bit integer. The device reports it with 8 digits, zero padded."
+		},
+		{
+			"messageName": "dataRate",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query the time between data points, in whole seconds",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1,
+				"argument_c": "int",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/DRR command. 1 or more. This is a period, not a frequency: 2 means one data point every 2 seconds. The device reports it with 4 digits, zero padded."
+		},
+		{
+			"messageName": "loggingMode",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query when data is saved to the internal memory",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1,
+				"argument_c": "int",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/FMO command. 0=saving disabled, 1=save only with valid GPS, 2=save all data. The manual does not list the query, but the device answers it."
+		},
+		{
+			"messageName": "humidityOffset",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query the offset applied to the humidity sensor",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1,
+				"argument_c": "int",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/CHB command. An integer, the offset times 100 per the manual. The device reports it signed, with 3 digits."
+		},
+		{
+			"messageName": "steinhartCoefficient0",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query thermistor calibration coefficient 0",
+			"messageTokens": {
+				"return_q": "float",
+				"return_q_len": 1,
+				"argument_c": "float",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/ST0 command. The plugin sends 9 significant digits; the device reports 7. The manual does not list the query, but the device answers it."
+		},
+		{
+			"messageName": "steinhartCoefficient1",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query thermistor calibration coefficient 1",
+			"messageTokens": {
+				"return_q": "float",
+				"return_q_len": 1,
+				"argument_c": "float",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/ST1 command. See steinhartCoefficient0."
+		},
+		{
+			"messageName": "steinhartCoefficient2",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query thermistor calibration coefficient 2",
+			"messageTokens": {
+				"return_q": "float",
+				"return_q_len": 1,
+				"argument_c": "float",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/ST2 command. See steinhartCoefficient0."
+		},
+		{
+			"messageName": "steinhartCoefficient3",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Set or query thermistor calibration coefficient 3",
+			"messageTokens": {
+				"return_q": "float",
+				"return_q_len": 1,
+				"argument_c": "float",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/ST3 command. See steinhartCoefficient0."
+		},
+		{
+			"messageName": "toggleDataStream",
+			"messageType": {
+				"messageType_q": false,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Start or stop the device's data stream on the serial port",
+			"messageTokens": {
+				"argument_c": "int",
+				"argument_c_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/STA and /STP commands. 1=start, 0=stop. The device has no query for this."
+		},
+		{
+			"messageName": "saveConfiguration",
+			"messageType": {
+				"messageType_q": false,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Save the device's configuration so that it survives a restart",
+			"messageTokens": {
+				"argument_c": "int",
+				"argument_c_len": 0
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/SAV command. No argument required."
+		},
+		{
+			"messageName": "restartDevice",
+			"messageType": {
+				"messageType_q": false,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Restart the XQ2",
+			"messageTokens": {
+				"argument_c": "int",
+				"argument_c_len": 0
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/RST command. No argument required. The device does not reply."
+		},
+		{
+			"messageName": "memoryUsage",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": false,
+				"messageType_p": false
+			},
+			"messageDescription": "Query how full the internal memory is",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/MEM? poll. Returned as the device reports it: a full memory reported 0999, which looks like tenths of a percent rather than the 0-100 the manual gives."
+		},
+		{
+			"messageName": "packetCount",
+			"messageType": {
+				"messageType_q": true,
+				"messageType_c": false,
+				"messageType_p": false
+			},
+			"messageDescription": "Query the number of data packets in the internal memory",
+			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/CNT? poll."
+		},
+		{
+			"messageName": "getMemoryData",
+			"messageType": {
+				"messageType_q": false,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Have the device send the contents of its internal memory in binary",
+			"messageTokens": {
+				"argument_c": "int",
+				"argument_c_len": 0
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/RDB command. No argument required. The contents can be megabytes, so the command only starts the device sending: they arrive on the port as a stream, 31 bytes per packet, for the application to read. Use packetCount first to learn how many packets to expect. Stop the data stream first (toggleDataStream=0)."
+		},
+		{
+			"messageName": "eraseMemory",
+			"messageType": {
+				"messageType_q": false,
+				"messageType_c": true,
+				"messageType_p": false
+			},
+			"messageDescription": "Erase the data in the internal memory",
+			"messageTokens": {
+				"argument_c": "int",
+				"argument_c_len": 0
+			},
+			"messagePanelClass": "...",
+			"implementationNote": "/ERA command. No argument required. The manual says this can take up to a minute."
+		}
+	]
+}

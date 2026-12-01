@@ -1,0 +1,334 @@
+package com.imet.plugin.xq2;
+
+import com.imet.plugin.PluginTest;
+import com.imet.plugin.PluginTransport;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+
+/* The iMet-XQ2 plugin. It turns the messages in the XQ2 lexicon into the
+   XQ2's commands (manual 252013, chapter 3) and reads the replies.
+
+   What the device really sends is taken from a capture of a real XQ2
+   (docs/xq2-device-notes.md), which differs from the manual in places:
+   a setting is answered by echoing it ("DRR=0001"), not by "Ok"; the
+   other commands are answered "OK"; and /FMO? and /ST0?-/ST3? exist.
+
+   Every reply came within 70 ms, with or without data streaming, so one
+   short timeout serves. Data lines ("XQ,...") arriving meanwhile are
+   skipped. */
+public class XQ2Plugin implements PluginTest {
+
+    /* How long to wait for a reply. The slowest seen was 70 ms. */
+    private static final long REPLY_TIMEOUT_MS = 1000;
+
+    /* How long to wait for /ERA: the manual says an erase takes up to a
+       minute. Not yet tried on a device. */
+    private static final long ERASE_TIMEOUT_MS = 90000;
+
+    /* Set by the app once it has opened the port; null when
+       disconnected. All access is synchronized, so one exchange with the
+       device runs at a time. */
+    private PluginTransport transport;
+
+    @Override
+    public synchronized void setTransport(PluginTransport transport) {
+        this.transport = transport;
+    }
+
+    /* Checks that an XQ2 is on the other end by asking for its serial
+       number (SoW #41); the XQ2 has no command just for that. */
+    @Override
+    public synchronized void startComm() throws IOException {
+        if (!isConnected()) {
+            throw new IOException("No connection to the device.");
+        }
+        if (exchange("/SRN?", "SRN", REPLY_TIMEOUT_MS) == null) {
+            throw new IOException("Device did not answer /SRN?.");
+        }
+    }
+
+    @Override
+    public synchronized void stopComm() {
+        transport = null;
+    }
+
+    /* Query. arg is the lexicon message name, e.g. "serialNumber".
+       Returns the value as the device gives it (the text after "SRN="),
+       so a number keeps the device's own formatting: 00067909, 0001,
+       +9.069456e-04. Returns null if there is no reply, or the device
+       answers with an error. */
+    @Override
+    public synchronized byte[] messageType_q(byte[] arg) {
+        String name = new String(arg, StandardCharsets.US_ASCII).trim();
+        if (name.equals("acknowledgeDevice")) {
+            return ascii(query("SRN", name) != null ? "1" : "0");
+        }
+        String key = settingFor(name);
+        if (key == null) {
+            key = readOnlyFor(name);
+        }
+        if (key == null) {
+            log("query [" + name + "] is not supported");
+            return null;
+        }
+        return ascii(query(key, name));
+    }
+
+    /* Command. arg is "<lexicon message name>=<value>", or just the name
+       for a command that takes no value. Returns once the device has
+       answered (or the wait has run out). The call can't say how it
+       went; read the setting back to be sure.
+
+         serialNumber=67909         /SRN=00067909
+         dataRate=1                 /DRR=0001      seconds between data lines
+         loggingMode=2              /FMO=2         0, 1 or 2
+         steinhartCoefficient0=...  /ST0=+9.05774591E-04
+         humidityOffset=0           /CHB=+000
+         toggleDataStream=1         /STA  (0: /STP)
+         saveConfiguration          /SAV
+         eraseMemory                /ERA
+         restartDevice              /RST           no reply; the XQ2 resets
+         getMemoryData              /RDB           see below
+
+       getMemoryData only starts the device sending: the memory's
+       contents then arrive on the port, 31 bytes a packet, for the app
+       to read. They can run to megabytes, far more than one call can
+       hand back. Use packetCount first to learn how many to expect. */
+    @Override
+    public synchronized void messageType_c(byte[] arg) {
+        String argstr = new String(arg, StandardCharsets.US_ASCII).trim();
+        int eq = argstr.indexOf('=');
+        String name = (eq >= 0) ? argstr.substring(0, eq).trim() : argstr;
+        String value = (eq >= 0) ? argstr.substring(eq + 1).trim() : "";
+
+        if (!isConnected()) {
+            log("command [" + name + "] needs a connection");
+            return;
+        }
+        switch (name) {
+            case "toggleDataStream":
+                if (!value.equals("1") && !value.equals("0")) {
+                    log("command [" + argstr + "] needs 1 or 0");
+                    return;
+                }
+                command(value.equals("1") ? "/STA" : "/STP", "OK", REPLY_TIMEOUT_MS, name);
+                return;
+            case "saveConfiguration":
+                command("/SAV", "OK", REPLY_TIMEOUT_MS, name);
+                return;
+            case "eraseMemory":
+                command("/ERA", "OK", ERASE_TIMEOUT_MS, name);
+                return;
+            case "restartDevice":
+                write("/RST", name);
+                return;
+            case "getMemoryData":
+                write("/RDB", name);
+                return;
+            default:
+                break;
+        }
+
+        String key = settingFor(name);
+        if (key == null) {
+            log("command [" + name + "] is not supported");
+            return;
+        }
+        String formatted = format(key, value);
+        if (formatted == null) {
+            log("command [" + argstr + "] has a value the XQ2 can't take");
+            return;
+        }
+        command("/" + key + "=" + formatted, key, REPLY_TIMEOUT_MS, name);
+    }
+
+    /* The XQ2 has no parameterized queries. */
+    @Override
+    public synchronized byte[] messageType_p(byte[] arg) {
+        log("parameterized query [" + new String(arg, StandardCharsets.US_ASCII)
+                + "] is not supported");
+        return null;
+    }
+
+    /* Maps a lexicon message to the XQ2 setting it reads and writes, or
+       null if it isn't one. /CTB is left out on purpose (SoW 4.4.1). */
+    private static String settingFor(String messageName) {
+        switch (messageName) {
+            case "serialNumber":
+                return "SRN";
+            case "dataRate":
+                return "DRR";
+            case "loggingMode":
+                return "FMO";
+            case "humidityOffset":
+                return "CHB";
+            case "steinhartCoefficient0":
+                return "ST0";
+            case "steinhartCoefficient1":
+                return "ST1";
+            case "steinhartCoefficient2":
+                return "ST2";
+            case "steinhartCoefficient3":
+                return "ST3";
+            default:
+                return null;
+        }
+    }
+
+    /* The same for messages that can only be queried. */
+    private static String readOnlyFor(String messageName) {
+        switch (messageName) {
+            case "memoryUsage":
+                return "MEM";
+            case "packetCount":
+                return "CNT";
+            default:
+                return null;
+        }
+    }
+
+    /* Writes a value the way the XQ2 itself prints that setting, which
+       is the one form known to be accepted. Returns null if the value is
+       not of the setting's type or is out of its range.
+
+       The coefficients go with nine significant digits, as InterMet's
+       calibration files give them; the XQ2 reports seven back. */
+    static String format(String key, String value) {
+        try {
+            switch (key) {
+                case "SRN": {
+                    // Unsigned, 32 bits (SoW #48)
+                    if (!value.matches("\\d{1,10}")) {
+                        return null;
+                    }
+                    long number = Long.parseLong(value);
+                    return (number <= 0xFFFFFFFFL) ? String.format("%08d", number) : null;
+                }
+                case "DRR": {
+                    // Whole seconds, at least one (SoW #51)
+                    if (!value.matches("\\d{1,4}")) {
+                        return null;
+                    }
+                    int seconds = Integer.parseInt(value);
+                    return (seconds >= 1) ? String.format("%04d", seconds) : null;
+                }
+                case "FMO":
+                    return value.matches("[012]") ? value : null;
+                case "CHB": {
+                    if (!value.matches("[+-]?\\d{1,4}")) {
+                        return null;
+                    }
+                    return String.format("%+04d", Integer.parseInt(value));
+                }
+                default: {
+                    // ST0-ST3
+                    double number = Double.parseDouble(value);
+                    if (Double.isNaN(number) || Double.isInfinite(number)) {
+                        return null;
+                    }
+                    return String.format(Locale.ROOT, "%+.8E", number);
+                }
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /* Sends /KEY? and returns the value in the reply, or null. */
+    private String query(String key, String message) {
+        if (!isConnected()) {
+            log("[" + message + "] needs a connection");
+            return null;
+        }
+        try {
+            String line = exchange("/" + key + "?", key, REPLY_TIMEOUT_MS);
+            if (line == null) {
+                log("[" + message + "] got no reply");
+                return null;
+            }
+            if (isError(line)) {
+                log("[" + message + "] was refused: " + line);
+                return null;
+            }
+            return line.substring(key.length() + 1).trim();
+        } catch (IOException e) {
+            log("[" + message + "] failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /* Sends a command and waits for its answer: `expected` is "OK", or
+       the setting's key for one that is echoed back. */
+    private void command(String line, String expected, long timeoutMs, String message) {
+        try {
+            String reply = exchange(line, expected, timeoutMs);
+            if (reply == null) {
+                log("command [" + message + "] got no reply");
+            } else if (isError(reply)) {
+                log("command [" + message + "] was refused: " + reply);
+            }
+        } catch (IOException e) {
+            log("command [" + message + "] failed: " + e.getMessage());
+        }
+    }
+
+    /* Sends a command that has no reply to wait for. */
+    private void write(String line, String message) {
+        try {
+            transport.write((line + "\r\n").getBytes(StandardCharsets.US_ASCII));
+        } catch (IOException e) {
+            log("command [" + message + "] failed: " + e.getMessage());
+        }
+    }
+
+    /* Sends one line and reads lines until the reply: "OK" if that is
+       what is expected, otherwise "KEY=...", or in either case an error
+       ("ERR01"). Anything else is skipped: data lines, and the tail of a
+       data line that was already on its way. Returns the reply, or null
+       if none arrives in time. */
+    private String exchange(String line, String expected, long timeoutMs)
+            throws IOException {
+        transport.flush();
+        transport.write((line + "\r\n").getBytes(StandardCharsets.US_ASCII));
+
+        StringBuilder sb = new StringBuilder();
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        long remaining;
+        while ((remaining = deadline - System.currentTimeMillis()) > 0) {
+            byte[] chunk = transport.read(256, remaining);
+            sb.append(new String(chunk, StandardCharsets.ISO_8859_1));
+
+            int newline;
+            while ((newline = sb.indexOf("\n")) >= 0) {
+                String reply = sb.substring(0, newline).trim();
+                sb.delete(0, newline + 1);
+                String upper = reply.toUpperCase(Locale.ROOT);
+                if (isError(reply)
+                        || (expected.equals("OK") ? upper.equals("OK")
+                                                  : upper.startsWith(expected + "="))) {
+                    return reply;
+                }
+            }
+        }
+        return null;
+    }
+
+    /* ERR01 to ERR04 (manual 3.4). */
+    private static boolean isError(String line) {
+        return line.toUpperCase(Locale.ROOT).matches("ERR\\d\\d");
+    }
+
+    private boolean isConnected() {
+        return transport != null && transport.isConnected();
+    }
+
+    private static byte[] ascii(String s) {
+        return (s == null) ? null : s.getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private static void log(String message) {
+        System.out.println("XQ2 plugin: " + message);
+    }
+}
