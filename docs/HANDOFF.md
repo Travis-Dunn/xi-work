@@ -330,8 +330,9 @@ I checked the layout against XS on Windows; it looks good.
     - `tools/CaptureXQ2.java`: records how a real XQ2 answers (replies,
       timing, both memory dumps) into an `xq2-capture-...` folder. The XQ2
       manual, 252013 Rev 13, leaves most of that out.
-    - `tools/fake_xq2.py`: a fake XQ2, guessed from the manual before any
-      capture; correct it against one.
+    - `tools/fake_xq2.py`: a fake XQ2, matched to the capture of
+      2026-12-01. What the real one does, including the binary dump's
+      layout, is in `docs/xq2-device-notes.md`.
 
     Gotchas:
     - Run GUI harnesses with the distribution folder as the working

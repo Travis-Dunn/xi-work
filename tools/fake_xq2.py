@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """A stand-in for an iMet-XQ2, for testing without hardware.
 
-GUESSWORK, written from the manual (252013 Rev 13) before anything was
-captured from a real XQ2. The manual doesn't say how replies are spelt,
-whether settings can be read back, or what the binary dump (/RDB) holds;
-what this does for those is invented. Correct it against a capture from
-tools/CaptureXQ2.java.
+Replies, the data line and both memory dumps follow a capture from a
+real XQ2 (docs/xq2-device-notes.md). Still guesses, because the capture
+didn't try them: /SAV, /ERA, /RST, setting the coefficients and /CHB, and
+what a bad value gets.
 
   python3 tools/fake_xq2.py --link /tmp/xq2
   (then connect to /tmp/xq2)
@@ -25,6 +24,11 @@ def main():
                    help="packets in memory (default 600)")
     p.add_argument("--stopped", action="store_true",
                    help="start with the data stream stopped")
+    p.add_argument("--real-speed", action="store_true",
+                   help="send memory dumps as slowly as a real XQ2 does "
+                        "(38 packets/s as text, 144 as binary)")
+    p.add_argument("--no-gps", action="store_true",
+                   help="report no GPS fix")
     args = p.parse_args()
 
     master, slave = os.openpty()
@@ -36,7 +40,10 @@ def main():
         os.symlink(name, args.link)
     print("fake XQ2 on", name, flush=True)
 
-    settings = {"SRN": "112804", "DRR": "1", "FMO": "1", "CHB": "0"}
+    settings = {"SRN": 67909, "DRR": 1, "FMO": 2, "CHB": 0}
+    formats = {"SRN": "%08d", "DRR": "%04d", "FMO": "%d", "CHB": "%+04d"}
+    coefficients = ["+9.069456e-04", "+2.909300e-04", "-2.885396e-06", "+2.429179e-07"]
+    capacity = 69905
     streaming = not args.stopped
     started = time.time()
     pending = b""
@@ -45,59 +52,80 @@ def main():
     def send(data):
         os.write(master, data if isinstance(data, bytes) else data.encode("latin-1"))
 
-    def data_line(seconds):
+    def packet(seconds):
+        """(time, pressure, temperature, humidity, humidity temperature,
+        longitude, latitude, altitude, satellites), as the XQ2 counts them."""
         t = time.gmtime(1_780_000_000 + seconds)
-        return "XQ,+098177,+2494,+0430,+2498,%s,%s,-855702219,+428939479,+00242872,13\r\n" % (
-            time.strftime("%Y/%m/%d", t), time.strftime("%H:%M:%S", t))
+        ptu = (99042 + seconds % 7, 2270 + seconds % 5, 276 + seconds % 3, 2346 + seconds % 4)
+        if args.no_gps:
+            return (t,) + ptu + (0, 0, -17000, 0)
+        return (t,) + ptu + (-852635365 + seconds % 90, 428668582 + seconds % 60,
+                             269815 + seconds % 500, 13)
+
+    def data_line(seconds):
+        t, p_, temp, hum, ht, lon, lat, alt, sat = packet(seconds)
+        return "XQ,%+07d,%+05d,%+05d,%+05d,%s,%s,%+011d,%+011d,%+09d,%02d\r\n" % (
+            p_, temp, hum, ht, time.strftime("%Y/%m/%d", t),
+            time.strftime("%H:%M:%S", t), lon, lat, alt, sat)
+
+    def binary(seconds):
+        t, p_, temp, hum, ht, lon, lat, alt, sat = packet(seconds)
+        return struct.pack("<HBBBBBihhhiiiH", t.tm_year, t.tm_mon, t.tm_mday,
+                           t.tm_hour, t.tm_min, t.tm_sec, p_, temp, hum, ht,
+                           lon, lat, alt, sat)
 
     def handle(line):
         nonlocal streaming
         command = line.strip().upper()
+        key = command[1:4]
         if command == "/STA":
             streaming = True
-            send("Ok\r\n")
+            send("OK\r\n")
         elif command == "/STP":
             streaming = False
-            send("Ok\r\n")
+            send("OK\r\n")
         elif command == "/SAV":
-            send("Ok\r\n")
+            send("OK\r\n")  # guess
         elif command == "/MEM?":
-            send("MEM=%d\r\n" % min(100, args.records * 100 // 54000))
+            # Tenths of a percent, by the look of it: 0999 when full.
+            send("MEM=%04d\r\n" % min(999, args.records * 1000 // capacity))
         elif command == "/CNT?":
             send("CNT=%d\r\n" % args.records)
-        elif command == "/CHB?":
-            send("%.2f\r\n" % (int(settings["CHB"]) / 100))
         elif command == "/RDA":
             for i in range(args.records):
                 send(data_line(i))
-                if i % 8 == 7:
-                    time.sleep(0.1)  # about 57600 baud
+                if args.real_speed:
+                    time.sleep(1 / 38)
+                elif i % 64 == 63:
+                    time.sleep(0.01)
         elif command == "/RDB":
             for i in range(args.records):
-                # Invented layout: pressure, temperature, humidity,
-                # humidity temperature, time, longitude, latitude,
-                # altitude, satellites.
-                send(struct.pack("<ihhhIiiiB", 98177, 2494, 430, 2498,
-                                 1_780_000_000 + i, -855702219, 428939479,
-                                 242872, 13))
-                if i % 32 == 31:
-                    time.sleep(0.1)
-        elif command[:5] in ("/SRN?", "/DRR?", "/FMO?"):
-            send("%s=%s\r\n" % (command[1:4], settings[command[1:4]]))
-        elif command[:5] in ("/SRN=", "/DRR=", "/FMO=", "/CHB="):
-            value = command[5:]
-            if not value.lstrip("-").isdigit():
+                send(binary(i))
+                if args.real_speed:
+                    time.sleep(1 / 144)
+                elif i % 144 == 143:
+                    time.sleep(0.01)
+        elif command[4:] == "?" and key in settings:
+            send("%s=%s\r\n" % (key, formats[key] % settings[key]))
+        elif command[4:5] == "=" and key in settings:
+            try:
+                settings[key] = int(command[5:])
+                send("%s=%s\r\n" % (key, formats[key] % settings[key]))
+            except ValueError:
+                send("ERR03\r\n")  # guess
+        elif key in ("ST0", "ST1", "ST2", "ST3") and command[4:] == "?":
+            send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
+        elif key in ("ST0", "ST1", "ST2", "ST3") and command[4:5] == "=":
+            try:  # guess: stored to 7 digits and answered like a query
+                coefficients[int(key[2])] = "%+.6e" % float(command[5:])
+                send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
+            except ValueError:
                 send("ERR03\r\n")
-            else:
-                settings[command[1:4]] = value
-                send(("%s=%s\r\n" % (command[1:4], value))
-                     if command[1:4] in ("SRN", "FMO") else "Ok\r\n")
-        elif command[:4] in ("/ST0", "/ST1", "/ST2", "/ST3"):
-            send("Ok\r\n" if command[4:5] == "=" else "ERR02\r\n")
-        elif command in ("/ERA", "/RST"):
-            if command == "/ERA":
-                args.records = 0
-                send("Ok\r\n")
+        elif command == "/ERA":
+            args.records = 0
+            send("OK\r\n")  # guess
+        elif command == "/RST":
+            pass  # resets; no reply (manual)
         else:
             send("ERR01\r\n")
 
