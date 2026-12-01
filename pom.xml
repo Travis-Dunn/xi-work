@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.imet</groupId><artifactId>xi-work</artifactId><version>0.1.0</version><packaging>pom</packaging>
   <name>IMet XI Workspace</name>
-  <modules><module>plugin-api</module><module>app</module><module>plugins/x4</module><module>distribution</module></modules>
+  <modules><module>plugin-api</module><module>app</module><module>plugins/x4</module><module>plugins/xq2</module><module>distribution</module></modules>
   <properties><maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><jssc.version>2.9.5</jssc.version></properties>
   <dependencyManagement><dependencies><dependency><groupId>io.github.java-native</groupId><artifactId>jssc</artifactId><version>${jssc.version}</version></dependency></dependencies></dependencyManagement>
   <build><pluginManagement><plugins>

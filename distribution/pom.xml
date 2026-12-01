@@ -19,6 +19,11 @@
             <artifactId>x4-plugin</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.imet</groupId>
+            <artifactId>xq2-plugin</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
     <build>
         <plugins>
@@ -41,6 +46,10 @@
                                 <copy file="${project.basedir}/../plugins/x4/target/X4Plugin.jar" todir="${project.build.directory}/xi-work/plugins" />
                                 <copy todir="${project.build.directory}/xi-work/lexicons">
                                     <fileset dir="${project.basedir}/../plugins/x4/lexicons" />
+                                </copy>
+                                <copy file="${project.basedir}/../plugins/xq2/target/XQ2Plugin.jar" todir="${project.build.directory}/xi-work/plugins" />
+                                <copy todir="${project.build.directory}/xi-work/lexicons">
+                                    <fileset dir="${project.basedir}/../plugins/xq2/lexicons" />
                                 </copy>
                                 <copy todir="${project.build.directory}/xi-work">
                                     <fileset dir="${project.basedir}/src/main/scripts" />
