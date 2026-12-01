@@ -44,6 +44,7 @@ def main():
     formats = {"SRN": "%08d", "DRR": "%04d", "FMO": "%d", "CHB": "%+04d"}
     coefficients = ["+9.069456e-04", "+2.909300e-04", "-2.885396e-06", "+2.429179e-07"]
     capacity = 69905
+    saved = {"settings": dict(settings), "coefficients": list(coefficients)}
     streaming = not args.stopped
     started = time.time()
     pending = b""
@@ -85,6 +86,8 @@ def main():
             streaming = False
             send("OK\r\n")
         elif command == "/SAV":
+            saved.clear()
+            saved.update(settings=dict(settings), coefficients=list(coefficients))
             send("OK\r\n")  # guess
         elif command == "/MEM?":
             # Tenths of a percent, by the look of it: 0999 when full.
@@ -109,7 +112,12 @@ def main():
             send("%s=%s\r\n" % (key, formats[key] % settings[key]))
         elif command[4:5] == "=" and key in settings:
             try:
-                settings[key] = int(command[5:])
+                value = int(command[5:])
+                limits = {"SRN": (0, 2**32 - 1), "DRR": (1, 9999),
+                          "FMO": (0, 2), "CHB": (-999, 999)}[key]  # guesses
+                if not limits[0] <= value <= limits[1]:
+                    raise ValueError
+                settings[key] = value
                 send("%s=%s\r\n" % (key, formats[key] % settings[key]))
             except ValueError:
                 send("ERR03\r\n")  # guess
@@ -125,7 +133,11 @@ def main():
             args.records = 0
             send("OK\r\n")  # guess
         elif command == "/RST":
-            pass  # resets; no reply (manual)
+            # Resets; no reply (manual). Guesses: what wasn't saved is
+            # lost, and the stream is on again afterwards.
+            settings.update(saved["settings"])
+            coefficients[:] = saved["coefficients"]
+            streaming = True
         else:
             send("ERR01\r\n")
 
@@ -137,7 +149,9 @@ def main():
                 line, pending = pending.split(b"\n", 1)
                 handle(line.decode("latin-1"))
         if time.time() >= next_line:
-            next_line += 1
+            next_line = time.time() + max(1, settings["DRR"])
+            if settings["FMO"] != 0 and args.records < capacity:
+                args.records += 1  # logging goes on whether or not streaming
             if streaming:
                 send(data_line(int(time.time() - started)))
 
