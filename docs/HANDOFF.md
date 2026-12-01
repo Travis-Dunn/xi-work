@@ -230,7 +230,14 @@ X4 code is left alone where possible: `XQ2Connection` copies
 |---|---|
 | 10, 41 Hardware screen | Done: Connect opens 57600 8-N-1, the plugin asks `/SRN?`, the settings are read. Fake XQ2 only. |
 | 40 Plugin and lexicon | Done: `plugins/xq2`, 16 messages, lexicon `lexicon-xq2.json` (device ID 1, my guess). Replies follow the capture, not the manual. |
-| 42–56 The XQ2's screen | Not started. `XQ2DataPanel` is a placeholder that shows the settings read. |
+| 42 One screen or two | One: `XQ2DataPanel`, with Configuration, Data and Memory sections. |
+| 43 Refresh the configuration | On connect only so far. |
+| 44–49, 51, 52 Configure and its controls | The controls are there and show the device's settings; nothing writes yet. Configure XQ2 and Restart XQ2 are disabled until the second capture says what the device accepts. The data stream toggle follows whether data lines arrive (the XQ2 can't be asked). |
+| 50 Load Coefficients From File | Done: fills the serial number and the four coefficients. |
+| 53 Live data | Done, in #54's units (`XQ2Packet`). |
+| 54 Get From Memory | Not started (button disabled). The binary layout is known and `XQ2Packet.fromBinary` reads it. |
+| 55 Memory usage and packet count | Done: on connect and every 30 s. `/MEM?` is shown as tenths of a percent (0999 = 99.9); to be confirmed by the second capture. |
+| 56 Serial number display | Done on connect. |
 
 - **Loader:** takes the XQ2's lexicon as well as the X4's, reads the
   plugin class from the jar's `Plugin-Class` manifest entry, and gives

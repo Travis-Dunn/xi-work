@@ -5,6 +5,20 @@ import java.util.*;
 /* Connects a tab to an XQ2 (tools/fake_xq2.py) and prints what the
    screens show. Uses Harness's helpers. args: <port> <output dir> */
 public class XQ2Tab {
+    static String text(Object dp, String field) throws Exception {
+        return ((javax.swing.text.JTextComponent) Harness.get(dp, field)).getText();
+    }
+    static String screen(Object dp) throws Exception {
+        StringBuilder sb = new StringBuilder("status=[" + ((JLabel) Harness.get(dp, "statusLabel")).getText() + "]");
+        sb.append(" config: srn=").append(text(dp, "serialField")).append(" interval=").append(((JSpinner) Harness.get(dp, "intervalSpinner")).getValue())
+          .append(" logging=").append(((JComboBox<?>) Harness.get(dp, "loggingCombo")).getSelectedItem()).append(" chb=").append(text(dp, "humidityOffsetField"))
+          .append(" stream=").append(((JToggleButton) Harness.get(dp, "streamToggle")).isSelected()).append(" st=[");
+        for (JTextField f : (JTextField[]) Harness.get(dp, "coefficientFields")) sb.append(f.getText()).append(' ');
+        sb.append("] data: serial=").append(text(dp, "serialDisplay")).append(" [");
+        for (JTextField f : (JTextField[]) Harness.get(dp, "dataFields")) sb.append(f.getText()).append('|');
+        sb.append("] memory: ").append(text(dp, "memoryUsageField")).append("% ").append(text(dp, "packetCountField")).append(" packets");
+        return sb.toString();
+    }
     public static void main(String[] a) throws Exception {
         String port = a[0], out = a[1];
         com.imet.App.main(new String[0]);
@@ -41,15 +55,19 @@ public class XQ2Tab {
         Harness.shot(fr.getContentPane(), out + "/xq2-hardware.png");
         SwingUtilities.invokeAndWait(() -> tab.showView("Data"));
         Thread.sleep(300);
+        Object dp = Harness.find(tab, com.imet.ui.views.XQ2DataPanel.class);
+        Thread.sleep(2500);   // a data line or two, and the memory figures
+        System.out.println("HARNESS XQ2 screen " + screen(dp));
+        String cal = System.getenv("CAL");
+        if (cal != null) {
+            Harness.clickAndChoose(Harness.button((Container) dp, "Load Coefficients From File"), new java.io.File(cal));
+            System.out.println("HARNESS XQ2 after loading coefficients " + screen(dp));
+        }
         java.util.List<String> texts = new ArrayList<>();
-        Harness.texts(Harness.find(tab, com.imet.ui.views.XQ2DataPanel.class), texts);
-        System.out.println("HARNESS XQ2 data screen " + texts);
         System.out.println("HARNESS XQ2 activity " + sent);
         Harness.shot(fr.getContentPane(), out + "/xq2-data.png");
         SwingUtilities.invokeAndWait(connect::doClick);
-        texts.clear();
-        Harness.texts(Harness.find(tab, com.imet.ui.views.XQ2DataPanel.class), texts);
-        System.out.println("HARNESS XQ2 after disconnect button=[" + connect.getText() + "] data screen " + texts);
+        System.out.println("HARNESS XQ2 after disconnect button=[" + connect.getText() + "] " + screen(dp));
         // A port with nothing on it that answers must be refused.
         SwingUtilities.invokeAndWait(() -> { try {
             @SuppressWarnings("unchecked") JComboBox<String> combo = (JComboBox<String>) Harness.get(hw, "xq2ComPortCombo");

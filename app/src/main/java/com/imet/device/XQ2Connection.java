@@ -186,6 +186,27 @@ public class XQ2Connection implements AutoCloseable {
     private int unansweredInARow;
 
     /**
+     * How full the device's memory is (SoW #55).
+     *
+     * @param usage   /MEM? as the device reports it, e.g. {@code 0999}
+     * @param packets /CNT?, the number of data points stored
+     */
+    public record Memory(String usage, String packets) { }
+
+    /**
+     * Asks the device how full its memory is. Don't call it on the EDT.
+     * Never throws; a value that got no answer is {@code null}.
+     */
+    public Memory readMemory() {
+        return new Memory(ask("memoryUsage"), ask("packetCount"));
+    }
+
+    private String ask(String message) {
+        byte[] answer = plugin.messageType_q(message.getBytes(StandardCharsets.US_ASCII));
+        return (answer == null) ? null : new String(answer, StandardCharsets.US_ASCII).trim();
+    }
+
+    /**
      * Returns the settings from the last {@link #readSettings}, or
      * {@code null} if they haven't been read on this connection.
      */
