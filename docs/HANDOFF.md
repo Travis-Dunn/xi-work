@@ -220,6 +220,34 @@ skipping streamed data lines.
 9. `972abe8` App uses the plugin for the J3 baud and the Configuration fetch
 10. `4f91caf` `boardDataFormat`; lexicon return-token fixes
 
+## XQ2 (SoW #10, #40–#56) status
+
+Started 2026-12-01. The X4 build (v0.2.0) is with the client for QA, so
+X4 code is left alone where possible: `XQ2Connection` copies
+`X4Connection`'s port handling rather than sharing it.
+
+| # | Status |
+|---|---|
+| 10, 41 Hardware screen | Done: Connect opens 57600 8-N-1, the plugin asks `/SRN?`, the settings are read. Fake XQ2 only. |
+| 40 Plugin and lexicon | Done: `plugins/xq2`, 16 messages, lexicon `lexicon-xq2.json` (device ID 1, my guess). Replies follow the capture, not the manual. |
+| 42–56 The XQ2's screen | Not started. `XQ2DataPanel` is a placeholder that shows the settings read. |
+
+- **Loader:** takes the XQ2's lexicon as well as the X4's, reads the
+  plugin class from the jar's `Plugin-Class` manifest entry, and gives
+  each connection its own plugin object (`Loader.NewPlugin(deviceID)`).
+- **What the device does:** `docs/xq2-device-notes.md`. The manual
+  (252013 Rev 13) is wrong or silent on much of it.
+- **Still to learn from the device** (listed in the notes): `/SAV`,
+  `/ERA`, `/RST`, setting the coefficients and `/CHB`, `/DRR`'s range.
+  Plan: a second capture that writes and erases, which I have agreed to
+  on my XQ2 (its memory was copied by the first capture). The plugin's
+  formats for those commands are guesses until then.
+- **Not in the SoW:** an erase-memory control for the XQ2. The plugin
+  has `eraseMemory`; whether the screen gets a button is undecided.
+- **Tests:** `tools/harness/xq2.sh` runs the app against
+  `tools/fake_xq2.py`; the plugin has unit tests that replay the
+  capture's replies.
+
 ## SoW #27–#39 (X4 Data screen) status
 
 | # | Status |

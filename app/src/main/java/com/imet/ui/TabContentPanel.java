@@ -77,6 +77,18 @@ public class TabContentPanel extends JPanel {
             }
         });
 
+        // The same for the XQ2's connection and its Data panel.
+        hardwarePanel.setXQ2ConnectionListener(conn -> {
+            if (conn == null) {
+                setLastSent(null);
+            }
+            for (Component c : bodyPanel.getComponents()) {
+                if (c instanceof XQ2DataPanel dp) {
+                    dp.setConnection(conn);
+                }
+            }
+        });
+
         // Everything sent to the device, for the activity indicator. This
         // arrives on the sending thread.
         hardwarePanel.setSendListener(data -> {
@@ -108,6 +120,9 @@ public class TabContentPanel extends JPanel {
                     dp.setConnection(null);
                     dp.setJ3Connection(null);
                 }
+                if (c instanceof XQ2DataPanel dp) {
+                    dp.setConnection(null);
+                }
                 bodyPanel.remove(c);
             }
         }
@@ -137,7 +152,9 @@ public class TabContentPanel extends JPanel {
             }
             case "IMet-XQ2" -> {
                 views.add(VIEW_DATA);
-                bodyPanel.add(new XQ2DataPanel(), VIEW_DATA); // device-specific
+                XQ2DataPanel data = new XQ2DataPanel();
+                data.setConnection(hardwarePanel.getXQ2Connection());
+                bodyPanel.add(data, VIEW_DATA);
             }
             // IMet-XF, IMet-4RSB → just Hardware, no extra views
         }

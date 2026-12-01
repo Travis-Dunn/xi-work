@@ -1,0 +1,285 @@
+package com.imet.device;
+
+import com.imet.Console;
+import com.imet.plugin.PluginTest;
+import jssc.SerialPort;
+import jssc.SerialPortException;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+/**
+ * Manages the serial connection to an iMet-XQ2 (SoW #10): 57600 baud,
+ * 8-N-1, no flow control.
+ * <p>
+ * It works as {@link X4Connection} does. This class owns the port; a
+ * reader thread is the only thing that reads it, and passes every chunk
+ * to the plugin's transport and then to the receive listeners. Commands
+ * go through the XQ2 plugin, which is given the port as a
+ * {@link com.imet.plugin.PluginTransport} and checks that an XQ2 is on it
+ * by asking for its serial number (SoW #41).
+ * <p>
+ * The port handling is a copy of X4Connection's rather than shared with
+ * it, so as not to disturb the X4 while it is in QA.
+ */
+public class XQ2Connection implements AutoCloseable {
+
+    private static final int BAUD_RATE = SerialPort.BAUDRATE_57600;
+
+    /** Time to let the FTDI chip settle after opening the port. */
+    private static final int POST_OPEN_DELAY_MS = 50;
+
+    /** Polling interval of the reader thread while no bytes are waiting. */
+    private static final int POLL_INTERVAL_MS = 20;
+
+    /** How long {@link #disconnect} waits for the reader thread to stop. */
+    private static final int READER_STOP_TIMEOUT_MS = 500;
+
+    private SerialPort serialPort;
+    private Thread readerThread;
+    private SerialPortTransport transport;
+
+    /** Called on the reader thread with each chunk of bytes received. */
+    private final List<Consumer<byte[]>> receiveListeners = new CopyOnWriteArrayList<>();
+
+    /** Told everything sent. */
+    private final List<Consumer<byte[]>> sendListeners = new CopyOnWriteArrayList<>();
+
+    private final PluginTest plugin;
+
+    /** The device's settings as last read; null until then and after a disconnect. */
+    private volatile XQ2Settings settings;
+
+    /**
+     * @param plugin an XQ2 plugin object of this connection's own
+     */
+    public XQ2Connection(PluginTest plugin) {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+    }
+
+    /**
+     * Opens the port and has the plugin check that an XQ2 answers.
+     *
+     * @param portName system port name, e.g. "COM9" or "/dev/ttyUSB0"
+     * @throws IOException if the port cannot be opened or no XQ2 answers
+     */
+    public void connect(String portName) throws IOException {
+        if (serialPort != null && serialPort.isOpened()) {
+            throw new IOException("Already connected to " + serialPort.getPortName()
+                    + ". Disconnect first.");
+        }
+
+        Console.log("XQ2 opening " + portName + " at 57600 8-N-1");
+        SerialPort port = new SerialPort(portName);
+        try {
+            port.openPort();
+            port.setParams(BAUD_RATE, SerialPort.DATABITS_8, SerialPort.STOPBITS_1,
+                    SerialPort.PARITY_NONE);
+            port.setFlowControlMode(SerialPort.FLOWCONTROL_NONE);
+            Thread.sleep(POST_OPEN_DELAY_MS);
+        } catch (SerialPortException e) {
+            Console.log("XQ2 open failed: " + e.getExceptionType());
+            closeQuietly(port);
+            throw new IOException("Failed to open " + portName + ": "
+                    + e.getExceptionType(), e);
+        } catch (InterruptedException e) {
+            closeQuietly(port);
+            Thread.currentThread().interrupt();
+            throw new IOException("Connection interrupted.", e);
+        }
+
+        // The reader starts before anything else reads: from here on it
+        // is the only reader, and the plugin gets its bytes from it.
+        transport = new SerialPortTransport(port, "XQ2");
+        transport.setWriteListener(data -> {
+            for (Consumer<byte[]> listener : sendListeners) {
+                listener.accept(data);
+            }
+        });
+        readerThread = new Thread(() -> readLoop(port, transport), "imet-xq2-reader");
+        readerThread.setDaemon(true);
+        readerThread.start();
+
+        try {
+            plugin.setTransport(transport);
+            plugin.startComm();
+            Console.log("XQ2 plugin verified the device");
+        } catch (IOException | RuntimeException e) {
+            Console.log("XQ2 plugin rejected the device: " + e);
+            plugin.stopComm();
+            release(port);
+            throw new IOException(portName + ": " + e.getMessage(), e);
+        }
+        this.serialPort = port;
+    }
+
+    /**
+     * Registers a listener for everything received, exactly as it
+     * arrives. It is called on the reader thread, so a Swing listener
+     * must hand the bytes to the EDT itself.
+     */
+    public void addReceiveListener(Consumer<byte[]> listener) {
+        receiveListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    public void removeReceiveListener(Consumer<byte[]> listener) {
+        receiveListeners.remove(listener);
+    }
+
+    /**
+     * Registers a listener for everything sent, exactly as sent, called
+     * on whichever thread is sending. Add it before {@link #connect} to be
+     * told of the first exchange too.
+     */
+    public void addSendListener(Consumer<byte[]> listener) {
+        sendListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * Reads the device's settings through the plugin and keeps them for
+     * {@link #getSettings} (SoW #43). Takes well under a second on a real
+     * XQ2, but don't call it on the EDT. Never throws: a setting that
+     * could not be read is named in {@link XQ2Settings#missing()}.
+     */
+    public XQ2Settings readSettings() {
+        Console.log("XQ2 reading the settings");
+        unansweredInARow = 0;
+        List<String> missing = new ArrayList<>();
+        String serial = query("serialNumber", "Serial Number", missing);
+        String rate = query("dataRate", "Data Interval", missing);
+        String mode = query("loggingMode", "Logging Mode", missing);
+        String offset = query("humidityOffset", "Humidity Offset", missing);
+        String[] coefficients = new String[4];
+        for (int i = 0; i < 4; i++) {
+            coefficients[i] = query("steinhartCoefficient" + i, "Coefficient " + i, missing);
+        }
+        XQ2Settings read = new XQ2Settings(serial, rate, mode, offset,
+                Arrays.asList(coefficients), List.copyOf(missing));
+        settings = read;
+        return read;
+    }
+
+    private String query(String message, String label, List<String> missing) {
+        // After two in a row go unanswered the device isn't there; don't
+        // wait out a timeout for each of the rest.
+        if (unansweredInARow >= 2) {
+            missing.add(label);
+            return null;
+        }
+        byte[] answer = plugin.messageType_q(message.getBytes(StandardCharsets.US_ASCII));
+        if (answer == null) {
+            unansweredInARow++;
+            missing.add(label);
+            return null;
+        }
+        unansweredInARow = 0;
+        return new String(answer, StandardCharsets.US_ASCII).trim();
+    }
+
+    /** Queries in a row that got no answer; see {@link #query}. */
+    private int unansweredInARow;
+
+    /**
+     * Returns the settings from the last {@link #readSettings}, or
+     * {@code null} if they haven't been read on this connection.
+     */
+    public XQ2Settings getSettings() {
+        return settings;
+    }
+
+    /** Returns the plugin that talks to the device on this connection. */
+    public PluginTest getPlugin() {
+        return plugin;
+    }
+
+    /** Closes the port. Safe to call when not connected. */
+    public void disconnect() {
+        settings = null;
+        if (serialPort != null) {
+            Console.log("XQ2 closing " + serialPort.getPortName());
+            plugin.stopComm();
+            release(serialPort);
+            serialPort = null;
+        }
+    }
+
+    /** Returns {@code true} if the port is currently open. */
+    public boolean isConnected() {
+        return serialPort != null && serialPort.isOpened();
+    }
+
+    /** Returns the name of the connected port, or {@code null}. */
+    public String getPortName() {
+        return serialPort != null ? serialPort.getPortName() : null;
+    }
+
+    @Override
+    public void close() {
+        disconnect();
+    }
+
+    // ── Internal helpers ────────────────────────────────────────────────────
+
+    /** Stops the reader, ends the plugin's transport, and closes the port. */
+    private void release(SerialPort port) {
+        Thread reader = readerThread;
+        readerThread = null;
+        if (reader != null) {
+            reader.interrupt();
+            try {
+                reader.join(READER_STOP_TIMEOUT_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (transport != null) {
+            transport.close();
+            transport = null;
+        }
+        closeQuietly(port);
+    }
+
+    /**
+     * Reader thread body: passes each chunk to the plugin's transport and
+     * the receive listeners, until interrupted or a serial error.
+     */
+    private void readLoop(SerialPort port, SerialPortTransport transport) {
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                int available = port.getInputBufferBytesCount();
+                if (available <= 0) {
+                    Thread.sleep(POLL_INTERVAL_MS);
+                    continue;
+                }
+                byte[] chunk = port.readBytes(available);
+                transport.receive(chunk);
+                for (Consumer<byte[]> listener : receiveListeners) {
+                    try {
+                        listener.accept(chunk);
+                    } catch (RuntimeException e) {
+                        Console.log("XQ2 receive listener failed: " + e);
+                    }
+                }
+            }
+        } catch (InterruptedException e) {
+            // release() asked us to stop.
+        } catch (SerialPortException e) {
+            Console.log("XQ2 reader stopped: " + e.getExceptionType());
+        }
+    }
+
+    private static void closeQuietly(SerialPort port) {
+        try {
+            if (port != null && port.isOpened()) {
+                port.closePort();
+            }
+        } catch (SerialPortException ignored) {
+        }
+    }
+}
