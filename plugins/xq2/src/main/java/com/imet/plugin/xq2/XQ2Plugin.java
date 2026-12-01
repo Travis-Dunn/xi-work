@@ -37,16 +37,32 @@ public class XQ2Plugin implements PluginTest {
         this.transport = transport;
     }
 
+    /* How many times startComm asks before giving up. */
+    private static final int CONNECT_ATTEMPTS = 3;
+
     /* Checks that an XQ2 is on the other end by asking for its serial
-       number (SoW #41); the XQ2 has no command just for that. */
+       number (SoW #41); the XQ2 has no command just for that.
+
+       Opening the port can put stray bytes in front of the first
+       command, which the XQ2 then refuses: a real one answered the first
+       /SRN? after opening with ERR01, having received "\x00\xF0/SRN?".
+       So an empty line goes first, to end whatever the XQ2 has
+       collected, and the question is asked again if it is refused. */
     @Override
     public synchronized void startComm() throws IOException {
         if (!isConnected()) {
             throw new IOException("No connection to the device.");
         }
-        if (exchange("/SRN?", "SRN", REPLY_TIMEOUT_MS) == null) {
-            throw new IOException("Device did not answer /SRN?.");
+        transport.write("\r\n".getBytes(StandardCharsets.US_ASCII));
+        String reply = null;
+        for (int attempt = 1; attempt <= CONNECT_ATTEMPTS; attempt++) {
+            reply = exchange("/SRN?", "SRN", REPLY_TIMEOUT_MS);
+            if (reply != null && !isError(reply)) {
+                return;
+            }
         }
+        throw new IOException(reply == null ? "Device did not answer /SRN?."
+                : "Device refused /SRN? (" + reply + ").");
     }
 
     @Override

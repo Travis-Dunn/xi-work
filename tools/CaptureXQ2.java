@@ -106,6 +106,11 @@ public class CaptureXQ2 {
             note("as found: " + (wasStreaming ? "streaming" : "silent")
                     + ", " + found.length + " bytes in 6 s");
 
+            // Opening the port can leave stray bytes in front of the first
+            // command, which the XQ2 then refuses (ERR01). An empty line
+            // ends them.
+            ask("");
+
             // ── 2. Questions ──
             String[] questions = {
                     "/SRN?", "/DRR?", "/MEM?", "/CNT?", "/CHB?",

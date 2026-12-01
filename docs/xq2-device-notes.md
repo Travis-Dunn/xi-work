@@ -7,8 +7,13 @@ From a capture of a real XQ2 (serial 67909) made with
 ## Serial
 
 57600 8-N-1. Commands end in CR LF. Upper or lower case, and a space
-before the CR LF, are both accepted. Two zero bytes arrived when the port
-was opened; ignore anything that isn't a line.
+before the CR LF, are both accepted.
+
+Opening the port produces a couple of stray bytes in each direction
+(`\x00\x00` one time, `\x00\xF0` another). Ignore anything received
+that isn't a line. The XQ2 receives strays too: on 2026-12-01 the first
+command after opening, `/SRN?`, was answered `ERR01`. The plugin
+therefore sends an empty line first and asks again if refused.
 
 ## Replies
 

@@ -23,7 +23,7 @@ class XQ2PluginTest {
             "XQ,+099042,+2270,+0276,+2346,2026/12/01,22:04:17,-0852635365,+0428668582,+00269815,13\r\n";
 
     /** Answers each command with what the test has scripted for it. */
-    private static final class Device implements PluginTransport {
+    private static class Device implements PluginTransport {
         final Map<String, String> replies = new HashMap<>();
         final List<String> sent = new ArrayList<>();
         private final Deque<byte[]> incoming = new ArrayDeque<>();
@@ -87,10 +87,31 @@ class XQ2PluginTest {
         Device device = new Device();
         device.replies.put("/SRN?", "SRN=00067909\r\n");
         pluginOn(device).startComm();
-        assertEquals(List.of("/SRN?\r\n"), device.sent);
+        // An empty line first, to end anything the XQ2 collected when
+        // the port opened.
+        assertEquals(List.of("\r\n", "/SRN?\r\n"), device.sent);
 
         Device silent = new Device();
         assertThrows(IOException.class, () -> pluginOn(silent).startComm());
+
+        Device wrong = new Device();
+        wrong.replies.put("/SRN?", "ERR01\r\n");
+        assertThrows(IOException.class, () -> pluginOn(wrong).startComm());
+    }
+
+    /** A real XQ2 refused the first command after the port was opened. */
+    @Test
+    void connectingAsksAgainIfTheFirstQuestionIsRefused() throws Exception {
+        Device device = new Device() {
+            @Override
+            public int write(byte[] data) {
+                // Refuse the first /SRN?, answer the second.
+                replies.put("/SRN?", sent.contains("/SRN?\r\n") ? "SRN=00067909\r\n" : "ERR01\r\n");
+                return super.write(data);
+            }
+        };
+        pluginOn(device).startComm();
+        assertEquals(List.of("\r\n", "/SRN?\r\n", "/SRN?\r\n"), device.sent);
     }
 
     @Test

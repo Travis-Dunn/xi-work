@@ -84,11 +84,21 @@ public class CaptureXQ2Settings {
             section("0. As found");
             wasStreaming = listen(3000).length > 0;
             note("as found: " + (wasStreaming ? "streaming" : "silent"));
+            // Opening the port can leave stray bytes in front of the first
+            // command, which the XQ2 then refuses (ERR01). An empty line
+            // ends them; what it is answered with is worth seeing too.
+            ask("");
             for (String key : new String[]{"SRN", "DRR", "FMO", "CHB", "ST0", "ST1", "ST2", "ST3"}) {
-                String value = value(ask("/" + key + "?"), key + "=");
+                String value = null;
+                for (int attempt = 0; attempt < 3 && value == null; attempt++) {
+                    value = value(ask("/" + key + "?"), key + "=");
+                }
                 if (value == null) {
-                    throw new IllegalStateException("No answer to /" + key
-                            + "?; nothing was changed. Is this the XQ2's port?");
+                    note("no answer to /" + key + "?; stopping, nothing was changed");
+                    System.out.println("The XQ2 did not answer /" + key + "? after three tries. "
+                            + "Nothing was changed. Send back capture.log from the new folder.");
+                    found.clear();
+                    return;
                 }
                 found.put(key, value);
             }
@@ -99,6 +109,7 @@ public class CaptureXQ2Settings {
             if (!confirm("This changes the XQ2's settings and puts each back, restarts it "
                     + "several times, and saves its configuration. As found: " + found + ".")) {
                 note("declined; nothing was changed");
+                found.clear(); // nothing to put back
                 return;
             }
             ask("/STA");
