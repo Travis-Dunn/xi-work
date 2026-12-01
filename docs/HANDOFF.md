@@ -327,6 +327,12 @@ I checked the layout against XS on Windows; it looks good.
       The fake's card grows as it publishes, and `--card-stall` cuts a
       download short.
 
+    - `tools/CaptureXQ2.java`: records how a real XQ2 answers (replies,
+      timing, both memory dumps) into an `xq2-capture-...` folder. The XQ2
+      manual, 252013 Rev 13, leaves most of that out.
+    - `tools/fake_xq2.py`: a fake XQ2, guessed from the manual before any
+      capture; correct it against one.
+
     Gotchas:
     - Run GUI harnesses with the distribution folder as the working
       directory, or `Loader` won't find the plugin.
