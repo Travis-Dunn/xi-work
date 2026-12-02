@@ -27,6 +27,28 @@ public class Loader {
 
     public static final int DEVICE_ID_X4 = 2;
 
+    /* The XQ2's lexicon says 1. Nothing I have seen assigns the XQ2 an
+       ID; this follows the order the SoW lists the plugins in (XQ2, X4,
+       XF), with the X4 already being 2. */
+    public static final int DEVICE_ID_XQ2 = 1;
+
+    /* A plugin jar names its PluginTest class in its manifest, as
+       "Plugin-Class". A jar without the attribute is taken to hold this
+       one, the X4 plugin's, which predates it. */
+    private static final String PLUGIN_CLASS_ATTRIBUTE = "Plugin-Class";
+    private static final String DEFAULT_PLUGIN_CLASS =
+            "com.imet.plugin.PluginTestExample";
+
+    /* What was loaded for each device other than the X4, by device ID:
+       its lexicon, and its plugin's class, from which each connection
+       gets a plugin object of its own (see NewPlugin). The X4 keeps its
+       own fields below. */
+    private static final Map<Integer, LexiconTest> lexiconsByDevice = new HashMap<>();
+    private static final Map<Integer, Class<?>> pluginClassesByDevice = new HashMap<>();
+
+    /* The class LoadPluginForLexicon last loaded a plugin from. */
+    private static Class<?> lastLoadedPluginClass = null;
+
     private static LexiconTest lexiconX4 = null;
 
     private static PluginTest pluginX4 = null;
@@ -81,6 +103,20 @@ public class Loader {
                                 break;
                             } else {
                                 pluginX4 = plug;
+                                pluginClassX4 = lastLoadedPluginClass;
+                            }
+                        } break;
+                        case DEVICE_ID_XQ2: {
+                            PluginTest plug = LoadPluginForLexicon(lex);
+                            Class<?> loaded = lastLoadedPluginClass;
+
+                            if (plug == null) {
+                                Console.println(String.format("Failed to load" +
+                                                " plugin for lexicon [%s].\n",
+                                        lexFilename));
+                            } else {
+                                lexiconsByDevice.put(lex.getDeviceID(), lex);
+                                pluginClassesByDevice.put(lex.getDeviceID(), loaded);
                             }
                         } break;
                         default: {
@@ -209,10 +245,9 @@ public class Loader {
         }
 
         try {
-            clas = loader.loadClass("com.imet.plugin." +
-                    "PluginTestExample");
+            clas = loader.loadClass(PluginClassName(jarPath));
             plugin = (PluginTest) clas.getDeclaredConstructor().newInstance();
-            pluginClassX4 = clas;
+            lastLoadedPluginClass = clas;
         } catch (InvocationTargetException e) {
             /* TODO: add logging */
             CloseLoader(loader);
@@ -300,7 +335,7 @@ public class Loader {
         deviceID = deviceIDNode.asInt();
 
         /* TODO: print supported device ids */
-        if (!(deviceID == DEVICE_ID_X4)) {
+        if (!(deviceID == DEVICE_ID_X4 || deviceID == DEVICE_ID_XQ2)) {
             Console.println(String.format("Skipping [%s] because the deviceID" +
                     " [%d] is not supported.\n", filename, deviceID));
             return null;
@@ -387,6 +422,23 @@ public class Loader {
         pluginClassX4 = null;
     }
 
+    /* The name of the PluginTest class in a plugin jar: its manifest's
+       Plugin-Class, or the X4 plugin's class if it doesn't say. */
+    private static String PluginClassName(Path jar) {
+        try (java.util.jar.JarFile file = new java.util.jar.JarFile(jar.toFile())) {
+            java.util.jar.Manifest manifest = file.getManifest();
+            if (manifest != null) {
+                String name = manifest.getMainAttributes().getValue(PLUGIN_CLASS_ATTRIBUTE);
+                if (name != null && !name.isBlank()) {
+                    return name.trim();
+                }
+            }
+        } catch (IOException e) {
+            Console.println(UnexpectedExceptionMsg(e));
+        }
+        return DEFAULT_PLUGIN_CLASS;
+    }
+
     private static void CloseLoader(URLClassLoader l) {
         try {
             l.close();
@@ -406,11 +458,26 @@ public class Loader {
        two tabs sent both tabs' commands to whichever X4 connected last.
        Returns null if the plugin isn't loaded or can't be created. */
     public static PluginTest NewPluginX4() {
-        if (pluginClassX4 == null) {
+        return NewPluginOf(pluginClassX4);
+    }
+
+    /* The same for any other device, by the device ID in its lexicon
+       (DEVICE_ID_XQ2). Returns null if no plugin is loaded for it. */
+    public static PluginTest NewPlugin(int deviceID) {
+        return NewPluginOf(pluginClassesByDevice.get(deviceID));
+    }
+
+    /* The lexicon loaded for a device other than the X4, or null. */
+    public static LexiconTest GetLexicon(int deviceID) {
+        return lexiconsByDevice.get(deviceID);
+    }
+
+    private static PluginTest NewPluginOf(Class<?> pluginClass) {
+        if (pluginClass == null) {
             return null;
         }
         try {
-            return (PluginTest) pluginClassX4.getDeclaredConstructor().newInstance();
+            return (PluginTest) pluginClass.getDeclaredConstructor().newInstance();
         } catch (ReflectiveOperationException | ClassCastException e) {
             Console.println(UnexpectedExceptionMsg(e));
             return null;

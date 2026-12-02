@@ -3,6 +3,8 @@ package com.imet.ui.views;
 import com.imet.Console;
 import com.imet.device.J3Connection;
 import com.imet.device.X4Connection;
+import com.imet.device.XQ2Connection;
+import com.imet.device.XQ2Settings;
 import com.imet.device.X4Settings;
 import com.imet.plugin.Loader;
 import com.imet.plugin.PluginTest;
@@ -114,6 +116,25 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
     public void setConnectionListener(Consumer<X4Connection> listener) {
         this.connectionListener = listener;
+    }
+
+    /**
+     * Optional callback fired when the XQ2 connection is established or
+     * dropped: the live {@link XQ2Connection} on connect, {@code null} on
+     * disconnect.
+     */
+    private Consumer<XQ2Connection> xq2ConnectionListener;
+
+    public void setXQ2ConnectionListener(Consumer<XQ2Connection> listener) {
+        this.xq2ConnectionListener = listener;
+    }
+
+    /** The XQ2 connection; null when not connected. */
+    private XQ2Connection xq2Connection;
+
+    /** Returns the active XQ2 connection, or {@code null}. */
+    public XQ2Connection getXQ2Connection() {
+        return xq2Connection;
     }
 
     /**
@@ -297,6 +318,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      */
     public void close() {
         closed = true;
+        if (xq2Connection != null) {
+            onXQ2Connect(); // the Disconnect path
+        }
         if (j1Connected) {
             onJ1Connect(); // the Disconnect path; takes J3 down first
         }
@@ -984,11 +1008,96 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     }
 
     /**
-     * Simulates connecting to the XQ2.
-     * In a real build this would open the selected COM port at 57600 baud, 8N1.
+     * Handles the XQ2 Connect / Disconnect button (SoW #10).
+     * <p>
+     * On <b>Connect</b>: opens the selected port at 57600 baud 8-N-1, has
+     * the XQ2 plugin check that an XQ2 answers (it asks for the serial
+     * number, #41), and reads the device's settings.  Runs on a
+     * background thread; on failure an error dialog is shown.
+     * <p>
+     * On <b>Disconnect</b>: closes the port and resets the row.
      */
     private void onXQ2Connect() {
-        showSimulatedPortNotice("XQ2", "57600", "8N1");
+        // ── Disconnect path ──
+        if (xq2Connection != null) {
+            xq2Connection.disconnect();
+            xq2Connection = null;
+            xq2ConnectButton.setText("Connect");
+            xq2ConnectButton.setBackground(BUTTON_COLOR);
+            xq2ComPortCombo.setEnabled(true);
+            if (xq2ConnectionListener != null) xq2ConnectionListener.accept(null);
+            return;
+        }
+
+        // ── Connect path ──
+        String selectedPort = (String) xq2ComPortCombo.getSelectedItem();
+        if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
+            showErrorNotice("Please select a COM port first.");
+            return;
+        }
+
+        // A plugin object of this connection's own, as for the X4.
+        PluginTest plugin = Loader.NewPlugin(Loader.DEVICE_ID_XQ2);
+        if (plugin == null) {
+            showErrorNotice("The XQ2 plugin is not loaded.");
+            return;
+        }
+
+        xq2ConnectButton.setEnabled(false);
+        xq2ConnectButton.setText("Connecting...");
+
+        new SwingWorker<Void, Void>() {
+            private String errorMessage;
+            private XQ2Connection opened;
+            private XQ2Settings settings;
+
+            @Override
+            protected Void doInBackground() {
+                XQ2Connection connection = new XQ2Connection(plugin);
+                if (sendListener != null) {
+                    connection.addSendListener(sendListener);
+                }
+                try {
+                    connection.connect(selectedPort);
+                    settings = connection.readSettings();
+                    opened = connection;
+                } catch (Exception e) {
+                    Console.log("XQ2 connect failed: " + e);
+                    connection.disconnect();
+                    errorMessage = e.getMessage();
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                if (closed) {
+                    // The tab was closed while connecting.
+                    if (opened != null) {
+                        opened.disconnect();
+                    }
+                    return;
+                }
+                xq2ConnectButton.setEnabled(true);
+                if (errorMessage != null) {
+                    xq2ConnectButton.setText("Connect");
+                    xq2ConnectButton.setBackground(BUTTON_COLOR);
+                    showErrorNotice(errorMessage);
+                    return;
+                }
+                xq2Connection = opened;
+                xq2ConnectButton.setText("Disconnect");
+                xq2ConnectButton.setBackground(DETECTED_GREEN);
+                xq2ComPortCombo.setEnabled(false);
+                if (xq2ConnectionListener != null) xq2ConnectionListener.accept(xq2Connection);
+
+                if (!settings.isComplete()) {
+                    showErrorNotice("Could not read these settings from the device: "
+                            + String.join(", ", settings.missing()) + ".<br><br>"
+                            + "Disconnect and connect again to retry.");
+                }
+            }
+        }.execute();
     }
 
     // ────────────────────────────────────────────────────────────────────────

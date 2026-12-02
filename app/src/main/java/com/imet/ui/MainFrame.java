@@ -433,7 +433,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         for (int i = 0; i < tabbedPane.getTabCount(); i++) {
             Component comp = tabbedPane.getComponentAt(i);
             if (comp instanceof TabContentPanel tcp) {
-                tcp.GetHardwarePanel().setManufacturingEnabled(manufacturingEnabled);
+                tcp.setManufacturingEnabled(manufacturingEnabled);
             }
         }
     }
@@ -502,7 +502,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         // takes every product's lexicon and plugin to be missing.
         showResources(content.GetHardwarePanel());
         // Likewise the manufacturing setting, which may already be on.
-        content.GetHardwarePanel().setManufacturingEnabled(manufacturingEnabled);
+        content.setManufacturingEnabled(manufacturingEnabled);
         content.setActivityListener(this::refreshActivity);
         tabbedPane.addTab(title, content);
 

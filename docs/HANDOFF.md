@@ -220,6 +220,62 @@ skipping streamed data lines.
 9. `972abe8` App uses the plugin for the J3 baud and the Configuration fetch
 10. `4f91caf` `boardDataFormat`; lexicon return-token fixes
 
+## XQ2 (SoW #10, #40–#56) status
+
+Started 2026-12-01. The X4 build (v0.2.0) is with the client for QA, so
+X4 code is left alone where possible: `XQ2Connection` copies
+`X4Connection`'s port handling rather than sharing it.
+
+| # | Status |
+|---|---|
+| 10, 41 Hardware screen | Done: Connect opens 57600 8-N-1, the plugin asks `/SRN?`, the settings are read. Fake XQ2 only. |
+| 40 Plugin and lexicon | Done: `plugins/xq2`, 16 messages, lexicon `lexicon-xq2.json` (device ID 1, my guess). Replies follow the capture, not the manual. |
+| 42 One screen or two | One: `XQ2DataPanel`, with Configuration, Data and Memory sections. |
+| 43 Refresh the configuration | Done: on connect, after Configure XQ2 and after Restart XQ2. |
+| 44 Configure XQ2 | Done: sends only the settings that differ, then `/SAV`, reads back, names any not held. Everything is checked first, because the XQ2 stores some bad values as 0 instead of refusing them. |
+| 45 Data stream | Done: a switch, applied by Configure XQ2. It shows on when data lines are arriving (the XQ2 can't be asked). Not saved by the XQ2: it always streams after a restart. |
+| 46 Logging mode | Done: Disabled / GPS Only / Always. |
+| 47 Restart XQ2 | Done: `/RST`, waits 5 s, reads the settings again. |
+| 48 Serial number | Done, 1 to 99999999: the XQ2 refuses more than 8 digits. Agreed with me 2026-12-02; differs from the SoW's 32 bits. |
+| 49 Coefficients | Done. Nine digits are sent; the XQ2 keeps seven. A coefficient is only written if it differs in those seven. |
+| 50 Load Coefficients From File | Done: fills the serial number and the four coefficients. |
+| 51 Data rate | Done as "Seconds Between Data Points", 1 to 9999. |
+| 52 Humidity offset | Done, in percent, −99.9 to 99.9 (the XQ2 counts tenths, not the manual's hundredths). |
+| 53 Live data | Done, in #54's units (`XQ2Packet`). |
+| 54 Get From Memory | Done: `/CNT?`, a save dialog, `/STP`, `/RDB`, rows written as packets arrive, progress bar and Cancel, then `/STA` if it was streaming (`XQ2MemoryDownload`). The header leaves out the stray spaces the SoW's text has after some commas. |
+| 55 Memory usage and packet count | Done: on connect and every 30 s; `/MEM?` is tenths of a percent. |
+| 56 Serial number display | Done: on connect and after each change. |
+| Not in the SoW | Erase Memory (`/ERA`), with a confirmation; shown only with manufacturing features on. |
+
+All of this has run only against `tools/fake_xq2.py`, which follows the
+three captures. Nothing but the captures and a Connect has touched a real
+XQ2.
+
+- **Loader:** takes the XQ2's lexicon as well as the X4's, reads the
+  plugin class from the jar's `Plugin-Class` manifest entry, and gives
+  each connection its own plugin object (`Loader.NewPlugin(deviceID)`).
+- **What the device does:** `docs/xq2-device-notes.md`. The manual
+  (252013 Rev 13) is wrong or silent on much of it.
+- **Second capture (2026-12-01)** settled the settings' formats and
+  limits, `/SAV` and `/RST`; see the notes. Things it changes for the
+  screen: the serial number is 8 digits at most (the SoW says 32 bits);
+  the humidity offset is in tenths of a percent; coefficients are kept to
+  7 digits and must only be written when changed; the stream is always
+  on after a restart; several bad values are stored as 0 rather than
+  refused, so the plugin checks everything first.
+- **It also left my XQ2's ST3 one digit lower** in the seventh place
+  (`+2.429178e-07`, was `+2.429179e-07`), saved: writing back the
+  reported value is not exact. Negligible, but not as found.
+- **Third capture (2026-12-01)** settled the rest: zero humidity offset
+  goes as `0`; the erase takes about a minute of silence; `/MEM?` is
+  tenths of a percent. It erased my XQ2's memory (the first capture has a
+  copy).
+- **Not in the SoW:** an erase-memory control for the XQ2. The plugin
+  has `eraseMemory`; whether the screen gets a button is undecided.
+- **Tests:** `tools/harness/xq2.sh` runs the app against
+  `tools/fake_xq2.py`; the plugin has unit tests that replay the
+  capture's replies.
+
 ## SoW #27–#39 (X4 Data screen) status
 
 | # | Status |
@@ -326,6 +382,18 @@ I checked the layout against XS on Windows; it looks good.
       a calibration file; `CARD=1` and `CARD=cancel` cover #35 and #36.
       The fake's card grows as it publishes, and `--card-stall` cuts a
       download short.
+
+    - `tools/CaptureXQ2.java`: records how a real XQ2 answers (replies,
+      timing, both memory dumps) into an `xq2-capture-...` folder. The XQ2
+      manual, 252013 Rev 13, leaves most of that out.
+    - `tools/CaptureXQ2Settings.java`: the second capture. It changes
+      settings (and restores them), restarts, saves and, after asking,
+      erases the memory, to learn what the first capture left alone.
+    - `tools/CaptureXQ2Erase.java`: the third capture: zero humidity
+      offset, limits, and the erase.
+    - `tools/fake_xq2.py`: a fake XQ2, matched to the capture of
+      2026-12-01. What the real one does, including the binary dump's
+      layout, is in `docs/xq2-device-notes.md`.
 
     Gotchas:
     - Run GUI harnesses with the distribution folder as the working
