@@ -1,8 +1,8 @@
 # How the XQ2 actually behaves
 
-From two captures of a real XQ2 (serial 67909, firmware v1.04) made on
-2026-12-01 with `tools/CaptureXQ2.java` and
-`tools/CaptureXQ2Settings.java`. Where this differs from the manual
+From three captures of a real XQ2 (serial 67909, firmware v1.04) made on
+2026-12-01 with `tools/CaptureXQ2.java`, `tools/CaptureXQ2Settings.java`
+and `tools/CaptureXQ2Erase.java`. Where this differs from the manual
 (252013 Rev 13), this is what the device did.
 
 ## Serial
@@ -28,7 +28,7 @@ between data lines, never inside one.
 | `/SRN?` | `SRN=00067909` | 8 digits, zero padded |
 | `/DRR?` | `DRR=0001` | 4 digits, zero padded |
 | `/MEM?` | `MEM=0999` | with the memory full; see below |
-| `/CNT?` | `CNT=69905` | not padded |
+| `/CNT?` | `CNT=69905`, `CNT=00012` | 5 digits, zero padded |
 | `/CHB?` | `CHB=+000` | the manual says `(int)/100` |
 | `/FMO?` | `FMO=2` | not in the manual |
 | `/ST0?` … `/ST3?` | `ST0=+9.069456e-04` | not in the manual; 7 significant digits, lower-case `e` |
@@ -41,10 +41,11 @@ between data lines, never inside one.
 | `/SAV` | `OK` | within 110 ms |
 | `/RST` | `iMet-XQ2 v1.04` | at once; see Restart |
 
-`MEM=0999` with 69905 packets stored and the blue light blinking fast
-(memory full): the value looks like tenths of a percent (99.9), not the
-0–100 the manual gives. To be confirmed at another fill level. 69905
-packets is the capacity: 69905 × 30 bytes is the 16 Mbit flash.
+`/MEM?` is in tenths of a percent, not the 0–100 the manual gives:
+`0999` with the memory full (69905 packets), `0001` from 70 packets and
+`0002` from 140. 69905 packets is the capacity: 69905 × 30 bytes is the
+16 Mbit flash. With logging on (`FMO=2`) the count rises by one a second
+whether or not the stream is on.
 
 ## Settings
 
@@ -54,15 +55,14 @@ stored as something else, so the plugin must never send them.
 
 | Setting | Accepted | Refused (`ERR03`) | Quietly wrong |
 |---|---|---|---|
-| `/SRN=` | up to 8 digits, padded or not (`67909`) | 9 or more digits (`123456789`, `4294967295`), `-1`, `abc` | |
+| `/SRN=` | 1 to 99999999, padded or not (`67909`) | `0`, `100000000` and up, `-1`, `abc` | |
 | `/DRR=` | 1 to 9999, padded or not | `0`, `abc`, nothing, `65536` | `10000` is stored as `0000`; `-1` as `5535` |
 | `/FMO=` | `0`, `1`, `2`, `02` | `3` | `abc` and nothing are stored as `0` |
 | `/ST0=`–`/ST3=` | scientific notation: `+9.069456e-04`, `+9.06945600E-04`, `+9.06945600E-004`, `9.069456e-04` | | `0.0009069456` (not scientific) and `abc` are stored as `0`, answered `ST0=0` |
-| `/CHB=` | `+500`, `500`, `-500`, `5` | `+5000`, `abc`, and **`+000`** | |
+| `/CHB=` | −999 to +999, signed or not (`+500`, `500`, `-500`, `5`); zero as `0` or `000` only | `+1000`, `-1000`, `1.5`, `abc`, and zero as **`+000`**, `+0`, `-0`, `00`, `0000` | |
 
 - **Serial number:** the SoW (#48) asks for any unsigned 32-bit integer,
-  but the device takes 8 digits at most. Whether 99999999 itself is
-  taken is not yet tried.
+  but the device takes 1 to 99999999. I have agreed to that limit.
 - **Coefficients** are kept to 7 significant digits, cut off, not
   rounded: `+1.23456789E-03` came back `+1.234567e-03`. Writing back what
   the device reports is not always harmless: `/ST3=+2.429179e-07` came
@@ -70,8 +70,9 @@ stored as something else, so the plugin must never send them.
 - **Humidity offset** is in tenths of a percent of humidity, the units of
   the humidity field, not the hundredths the manual gives: `/CHB=+500`
   raised the humidity sent from `+0267` to `+0767`, and `-500` took it to
-  `-0233`. `/CHB=+000`, the text the device itself reports for zero, was
-  refused; how to set zero is not yet known.
+  `-0233`. Nothing stops the humidity sent going below 0 or above 100.
+  `/CHB=+000`, the text the device itself reports for zero, is refused;
+  zero has to be sent as `0`.
 - **Data interval:** at `DRR=0003` data lines came every 3 s.
 
 ## Save and restart
@@ -112,9 +113,19 @@ which happens before there is a fix.
 ## Memory dumps
 
 Neither dump has a header or an end marker: the bytes stop. With the
-stream stopped (`/STP`) nothing follows. `/CNT?` beforehand gives the
-number of packets, so the size is known in advance. Not tried: a dump
-while the stream is on.
+stream stopped (`/STP`) nothing follows; with it on, data lines follow
+straight after the last packet, so stop the stream first. `/CNT?`
+beforehand gives the number of packets, but logging goes on, so a packet
+or two more can arrive than it said.
+
+## Erase
+
+`/ERA` is answered at once with a line feed and `Starting to erase...`,
+with no line ending, in the middle of whatever data line was being sent.
+Then nothing at all for 64 s (from a full memory): no data lines, and no
+replies, though commands sent meanwhile are kept and answered afterwards.
+Then `OK`, on the same line as the notice, and the stream and logging
+start again from `CNT=00000`.
 
 | | `/RDA` (text) | `/RDB` (binary) |
 |---|---|---|
@@ -144,12 +155,6 @@ being signed is taken from the text format's sign, not seen.
 
 ## Not yet known
 
-These change the device, so the capture left them alone:
-
-`tools/CaptureXQ2Erase.java` is written to find these out:
-
-- how to set the humidity offset to zero, and its limits;
-- whether an 8 digit serial number such as 99999999 is taken;
-- what `/ERA` answers and how long it takes;
-- what `/MEM?` reads at other fill levels;
-- whether data lines interrupt a dump when the stream is on.
+- whether data lines can land in the middle of a long dump when the
+  stream is on (a 1.5 s dump came out whole, with the lines after it);
+- how soon after `/RST` the device answers commands.
