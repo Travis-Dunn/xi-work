@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """A stand-in for an iMet-XQ2, for testing without hardware.
 
-Replies, the data line and both memory dumps follow a capture from a
-real XQ2 (docs/xq2-device-notes.md). Still guesses, because the capture
-didn't try them: /SAV, /ERA, /RST, setting the coefficients and /CHB, and
-what a bad value gets.
+Replies, the data line, both memory dumps, the limits of the settings,
+/SAV and /RST follow captures from a real XQ2
+(docs/xq2-device-notes.md). Still a guess: /ERA.
 
   python3 tools/fake_xq2.py --link /tmp/xq2
   (then connect to /tmp/xq2)
@@ -57,7 +56,8 @@ def main():
         """(time, pressure, temperature, humidity, humidity temperature,
         longitude, latitude, altitude, satellites), as the XQ2 counts them."""
         t = time.gmtime(1_780_000_000 + seconds)
-        ptu = (99042 + seconds % 7, 2270 + seconds % 5, 276 + seconds % 3, 2346 + seconds % 4)
+        ptu = (99042 + seconds % 7, 2270 + seconds % 5,
+               276 + seconds % 3 + settings["CHB"], 2346 + seconds % 4)
         if args.no_gps:
             return (t,) + ptu + (0, 0, -17000, 0)
         return (t,) + ptu + (-852635365 + seconds % 90, 428668582 + seconds % 60,
@@ -113,10 +113,12 @@ def main():
         elif command[4:5] == "=" and key in settings:
             try:
                 value = int(command[5:])
-                limits = {"SRN": (0, 2**32 - 1), "DRR": (1, 9999),
-                          "FMO": (0, 2), "CHB": (-999, 999)}[key]  # guesses
+                limits = {"SRN": (0, 99999999), "DRR": (1, 9999),
+                          "FMO": (0, 2), "CHB": (-999, 999)}[key]
                 if not limits[0] <= value <= limits[1]:
                     raise ValueError
+                if key == "CHB" and value == 0:
+                    raise ValueError  # a real XQ2 refused /CHB=+000
                 settings[key] = value
                 send("%s=%s\r\n" % (key, formats[key] % settings[key]))
             except ValueError:
@@ -124,20 +126,26 @@ def main():
         elif key in ("ST0", "ST1", "ST2", "ST3") and command[4:] == "?":
             send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
         elif key in ("ST0", "ST1", "ST2", "ST3") and command[4:5] == "=":
-            try:  # guess: stored to 7 digits and answered like a query
-                coefficients[int(key[2])] = "%+.6e" % float(command[5:])
-                send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
+            # Kept to 7 digits. Anything not in scientific notation is
+            # stored as 0, as a real XQ2 does.
+            text = command[5:]
+            try:
+                number = float(text) if "E" in text else 0.0
             except ValueError:
-                send("ERR03\r\n")
+                number = 0.0
+            coefficients[int(key[2])] = ("%+.6e" % number) if number else "0"
+            send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
         elif command == "/ERA":
             args.records = 0
             send("OK\r\n")  # guess
         elif command == "/RST":
-            # Resets; no reply (manual). Guesses: what wasn't saved is
-            # lost, and the stream is on again afterwards.
+            # What wasn't saved is lost, and the stream is on again a
+            # few seconds later.
             settings.update(saved["settings"])
             coefficients[:] = saved["coefficients"]
             streaming = True
+            send("iMet-XQ2 v1.04\r\n")
+            return 3.6
         else:
             send("ERR01\r\n")
 
@@ -147,7 +155,9 @@ def main():
             pending += os.read(master, 1024)
             while b"\n" in pending:
                 line, pending = pending.split(b"\n", 1)
-                handle(line.decode("latin-1"))
+                pause = handle(line.decode("latin-1"))
+                if pause:  # restarting
+                    next_line = time.time() + pause
         if time.time() >= next_line:
             next_line = time.time() + max(1, settings["DRR"])
             if settings["FMO"] != 0 and args.records < capacity:

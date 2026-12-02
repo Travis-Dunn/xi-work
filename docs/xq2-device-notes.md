@@ -1,7 +1,8 @@
 # How the XQ2 actually behaves
 
-From a capture of a real XQ2 (serial 67909) made with
-`tools/CaptureXQ2.java` on 2026-12-01. Where this differs from the manual
+From two captures of a real XQ2 (serial 67909, firmware v1.04) made on
+2026-12-01 with `tools/CaptureXQ2.java` and
+`tools/CaptureXQ2Settings.java`. Where this differs from the manual
 (252013 Rev 13), this is what the device did.
 
 ## Serial
@@ -13,7 +14,8 @@ Opening the port produces a couple of stray bytes in each direction
 (`\x00\x00` one time, `\x00\xF0` another). Ignore anything received
 that isn't a line. The XQ2 receives strays too: on 2026-12-01 the first
 command after opening, `/SRN?`, was answered `ERR01`. The plugin
-therefore sends an empty line first and asks again if refused.
+therefore sends an empty line first and asks again if refused. An empty
+line is itself answered `ERR01`.
 
 ## Replies
 
@@ -34,12 +36,55 @@ between data lines, never inside one.
 | `/DRR=0001` | `DRR=0001` | the manual says `Ok` |
 | `/SRN=00067909` | `SRN=00067909` | |
 | `/FMO=2` | `FMO=2` | |
-| `/XYZ?` | `ERR01` | |
+| `/XYZ?`, an empty line | `ERR01` | invalid command |
+| `/SRN`, `/MEM=5`, `/STA?`, `/SAV?` | `ERR02` | wrong command type |
+| `/SAV` | `OK` | within 110 ms |
+| `/RST` | `iMet-XQ2 v1.04` | at once; see Restart |
 
 `MEM=0999` with 69905 packets stored and the blue light blinking fast
 (memory full): the value looks like tenths of a percent (99.9), not the
 0–100 the manual gives. To be confirmed at another fill level. 69905
 packets is the capacity: 69905 × 30 bytes is the 16 Mbit flash.
+
+## Settings
+
+A setting is answered with the value now held, which is how to tell
+whether it was taken. Several bad values are not refused but quietly
+stored as something else, so the plugin must never send them.
+
+| Setting | Accepted | Refused (`ERR03`) | Quietly wrong |
+|---|---|---|---|
+| `/SRN=` | up to 8 digits, padded or not (`67909`) | 9 or more digits (`123456789`, `4294967295`), `-1`, `abc` | |
+| `/DRR=` | 1 to 9999, padded or not | `0`, `abc`, nothing, `65536` | `10000` is stored as `0000`; `-1` as `5535` |
+| `/FMO=` | `0`, `1`, `2`, `02` | `3` | `abc` and nothing are stored as `0` |
+| `/ST0=`–`/ST3=` | scientific notation: `+9.069456e-04`, `+9.06945600E-04`, `+9.06945600E-004`, `9.069456e-04` | | `0.0009069456` (not scientific) and `abc` are stored as `0`, answered `ST0=0` |
+| `/CHB=` | `+500`, `500`, `-500`, `5` | `+5000`, `abc`, and **`+000`** | |
+
+- **Serial number:** the SoW (#48) asks for any unsigned 32-bit integer,
+  but the device takes 8 digits at most. Whether 99999999 itself is
+  taken is not yet tried.
+- **Coefficients** are kept to 7 significant digits, cut off, not
+  rounded: `+1.23456789E-03` came back `+1.234567e-03`. Writing back what
+  the device reports is not always harmless: `/ST3=+2.429179e-07` came
+  back `+2.429178e-07`. Only write a coefficient the user has changed.
+- **Humidity offset** is in tenths of a percent of humidity, the units of
+  the humidity field, not the hundredths the manual gives: `/CHB=+500`
+  raised the humidity sent from `+0267` to `+0767`, and `-500` took it to
+  `-0233`. `/CHB=+000`, the text the device itself reports for zero, was
+  refused; how to set zero is not yet known.
+- **Data interval:** at `DRR=0003` data lines came every 3 s.
+
+## Save and restart
+
+- A setting takes effect at once but is lost at a restart unless `/SAV`
+  was sent: `DRR=0004` unsaved was `0001` again after `/RST`, and `0004`
+  after `/SAV` and `/RST`.
+- `/RST` is answered `iMet-XQ2 v1.04` within 50 ms. Data lines start
+  again about 3.6 s later, at first with a satellite count of `00`. The
+  clock keeps its time. The device answered a query 12 s after `/RST`;
+  sooner was not tried.
+- The stream is always on after a restart, whether or not `/STP` was
+  sent, or saved, before it.
 
 ## Data line
 
@@ -101,10 +146,10 @@ being signed is taken from the text format's sign, not seen.
 
 These change the device, so the capture left them alone:
 
-- what `/SAV`, `/ERA` and `/RST` answer and how long they take;
-- what `/ST0=`–`/ST3=` and `/CHB=` accept and answer, and the scale of
-  `/CHB` (`+000` is all that was seen);
-- the range `/DRR=` accepts, and what a bad value gets (`ERR03`?);
-- whether a setting survives a power cycle without `/SAV`;
-- whether the stream being stopped survives one;
+`tools/CaptureXQ2Erase.java` is written to find these out:
+
+- how to set the humidity offset to zero, and its limits;
+- whether an 8 digit serial number such as 99999999 is taken;
+- what `/ERA` answers and how long it takes;
+- what `/MEM?` reads at other fill levels;
 - whether data lines interrupt a dump when the stream is on.

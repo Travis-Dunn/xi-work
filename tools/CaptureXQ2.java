@@ -350,7 +350,8 @@ public class CaptureXQ2 {
         System.out.println(what);
         System.out.print("Press Enter to go ahead, or type skip and press Enter: ");
         String answer = keyboard.readLine();
-        boolean go = answer == null || !answer.trim().equalsIgnoreCase("skip");
+        // No answer at all (the terminal went away) is not a yes.
+        boolean go = answer != null && !answer.trim().equalsIgnoreCase("skip");
         note("asked: " + what + " -> " + (go ? "go ahead" : "skip"));
         return go;
     }

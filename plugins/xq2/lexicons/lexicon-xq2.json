@@ -1,6 +1,6 @@
 {
 	"lexiconSpecificationVersion": "0.2.0",
-	"lexiconVersion": "0.1.0",
+	"lexiconVersion": "0.2.0",
 	"deviceName": "iMet-XQ2",
 	"deviceID": 1,
 	"pluginFileName": "XQ2Plugin.jar",
@@ -41,7 +41,7 @@
 				"argument_c_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/SRN command. An unsigned 32 bit integer. The device reports it with 8 digits, zero padded."
+			"implementationNote": "/SRN command. An unsigned integer of at most 8 digits: the device refuses more. It reports it with 8 digits, zero padded."
 		},
 		{
 			"messageName": "dataRate",
@@ -58,7 +58,7 @@
 				"argument_c_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/DRR command. 1 or more. This is a period, not a frequency: 2 means one data point every 2 seconds. The device reports it with 4 digits, zero padded."
+			"implementationNote": "/DRR command. 1 to 9999. This is a period, not a frequency: 2 means one data point every 2 seconds. The device reports it with 4 digits, zero padded."
 		},
 		{
 			"messageName": "loggingMode",
@@ -92,7 +92,7 @@
 				"argument_c_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/CHB command. An integer, the offset times 100 per the manual. The device reports it signed, with 3 digits."
+			"implementationNote": "/CHB command. An integer: the offset in tenths of a percent of humidity (50 adds 5.0 %), not the hundredths the manual gives. The device reports it signed, with 3 digits."
 		},
 		{
 			"messageName": "steinhartCoefficient0",
@@ -109,7 +109,7 @@
 				"argument_c_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/ST0 command. The plugin sends 9 significant digits; the device reports 7. The manual does not list the query, but the device answers it."
+			"implementationNote": "/ST0 command. The plugin sends 9 significant digits in scientific notation; the device keeps and reports 7. The manual does not list the query, but the device answers it."
 		},
 		{
 			"messageName": "steinhartCoefficient1",
@@ -205,7 +205,7 @@
 				"argument_c_len": 0
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/RST command. No argument required. The device does not reply."
+			"implementationNote": "/RST command. No argument required. Unsaved settings are lost. The device answers with its name and firmware version and starts streaming again a few seconds later."
 		},
 		{
 			"messageName": "memoryUsage",

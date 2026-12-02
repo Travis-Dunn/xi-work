@@ -244,11 +244,21 @@ X4 code is left alone where possible: `XQ2Connection` copies
   each connection its own plugin object (`Loader.NewPlugin(deviceID)`).
 - **What the device does:** `docs/xq2-device-notes.md`. The manual
   (252013 Rev 13) is wrong or silent on much of it.
-- **Still to learn from the device** (listed in the notes): `/SAV`,
-  `/ERA`, `/RST`, setting the coefficients and `/CHB`, `/DRR`'s range.
-  Plan: a second capture that writes and erases, which I have agreed to
-  on my XQ2 (its memory was copied by the first capture). The plugin's
-  formats for those commands are guesses until then.
+- **Second capture (2026-12-01)** settled the settings' formats and
+  limits, `/SAV` and `/RST`; see the notes. Things it changes for the
+  screen: the serial number is 8 digits at most (the SoW says 32 bits);
+  the humidity offset is in tenths of a percent; coefficients are kept to
+  7 digits and must only be written when changed; the stream is always
+  on after a restart; several bad values are stored as 0 rather than
+  refused, so the plugin checks everything first.
+- **It also left my XQ2's ST3 one digit lower** in the seventh place
+  (`+2.429178e-07`, was `+2.429179e-07`), saved: writing back the
+  reported value is not exact. Negligible, but not as found.
+- **Still to learn:** how to set the humidity offset to zero (`+000` was
+  refused), `/ERA`, `/MEM?` at other fill levels, and a dump while
+  streaming. The second capture stopped at its erase prompt, so the
+  memory was not erased. `tools/CaptureXQ2Erase.java` covers these; it
+  saves nothing and restarts the XQ2 to undo its changes.
 - **Not in the SoW:** an erase-memory control for the XQ2. The plugin
   has `eraseMemory`; whether the screen gets a button is undecided.
 - **Tests:** `tools/harness/xq2.sh` runs the app against
@@ -368,6 +378,8 @@ I checked the layout against XS on Windows; it looks good.
     - `tools/CaptureXQ2Settings.java`: the second capture. It changes
       settings (and restores them), restarts, saves and, after asking,
       erases the memory, to learn what the first capture left alone.
+    - `tools/CaptureXQ2Erase.java`: the third capture: zero humidity
+      offset, limits, and the erase.
     - `tools/fake_xq2.py`: a fake XQ2, matched to the capture of
       2026-12-01. What the real one does, including the binary dump's
       layout, is in `docs/xq2-device-notes.md`.

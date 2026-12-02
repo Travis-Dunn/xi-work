@@ -206,8 +206,11 @@ public class XQ2Plugin implements PluginTest {
     }
 
     /* Writes a value the way the XQ2 itself prints that setting, which
-       is the one form known to be accepted. Returns null if the value is
-       not of the setting's type or is out of its range.
+       is a form known to be accepted. Returns null if the value is not
+       of the setting's type or is out of its range. That check matters:
+       the XQ2 does not refuse every bad value. It stores a coefficient
+       that isn't in scientific notation as 0, a logging mode that isn't
+       a number as 0, and a data interval of 10000 as 0.
 
        The coefficients go with nine significant digits, as InterMet's
        calibration files give them; the XQ2 reports seven back. */
@@ -215,12 +218,12 @@ public class XQ2Plugin implements PluginTest {
         try {
             switch (key) {
                 case "SRN": {
-                    // Unsigned, 32 bits (SoW #48)
-                    if (!value.matches("\\d{1,10}")) {
+                    // The SoW (#48) asks for any unsigned 32 bit integer,
+                    // but the XQ2 refuses more than 8 digits.
+                    if (!value.matches("\\d{1,8}")) {
                         return null;
                     }
-                    long number = Long.parseLong(value);
-                    return (number <= 0xFFFFFFFFL) ? String.format("%08d", number) : null;
+                    return String.format("%08d", Long.parseLong(value));
                 }
                 case "DRR": {
                     // Whole seconds, at least one (SoW #51)
@@ -233,7 +236,10 @@ public class XQ2Plugin implements PluginTest {
                 case "FMO":
                     return value.matches("[012]") ? value : null;
                 case "CHB": {
-                    if (!value.matches("[+-]?\\d{1,4}")) {
+                    // Tenths of a percent of humidity. +5000 was refused
+                    // and +500 taken; three digits is the guess between.
+                    // Zero can't yet be set: the XQ2 refused "+000".
+                    if (!value.matches("[+-]?\\d{1,3}")) {
                         return null;
                     }
                     return String.format("%+04d", Integer.parseInt(value));

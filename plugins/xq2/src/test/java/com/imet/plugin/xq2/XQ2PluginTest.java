@@ -177,7 +177,7 @@ class XQ2PluginTest {
     void valuesTheDeviceCantTakeAreNotSent() {
         Device device = new Device();
         XQ2Plugin plugin = pluginOn(device);
-        plugin.messageType_c(ascii("serialNumber=4294967296")); // one more than 32 bits hold
+        plugin.messageType_c(ascii("serialNumber=123456789")); // the XQ2 takes 8 digits at most
         plugin.messageType_c(ascii("serialNumber=-1"));
         plugin.messageType_c(ascii("dataRate=0"));
         plugin.messageType_c(ascii("dataRate=1.5"));
@@ -190,7 +190,10 @@ class XQ2PluginTest {
 
     @Test
     void formats() {
-        assertEquals("4294967295", XQ2Plugin.format("SRN", "4294967295"));
+        assertEquals("99999999", XQ2Plugin.format("SRN", "99999999"));
+        assertEquals(null, XQ2Plugin.format("SRN", "100000000"));
+        assertEquals(null, XQ2Plugin.format("DRR", "10000")); // the XQ2 would store 0
+        assertEquals(null, XQ2Plugin.format("ST0", "abc"));   // the XQ2 would store 0
         assertEquals("00000000", XQ2Plugin.format("SRN", "0"));
         assertEquals("9999", XQ2Plugin.format("DRR", "9999"));
         assertEquals("+000", XQ2Plugin.format("CHB", "0"));
