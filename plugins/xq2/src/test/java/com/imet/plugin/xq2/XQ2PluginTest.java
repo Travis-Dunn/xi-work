@@ -158,6 +158,8 @@ class XQ2PluginTest {
         device.replies.put("/STA", "OK\r\n");
         device.replies.put("/STP", "OK\r\n");
         device.replies.put("/SAV", "OK\r\n");
+        device.replies.put("/CHB=0", "CHB=+000\r\n");
+        device.replies.put("/ERA", "XQ,+09\nStarting to erase...OK\r\nCNT=00000\r\n");
         XQ2Plugin plugin = pluginOn(device);
 
         plugin.messageType_c(ascii("serialNumber=67909"));
@@ -168,9 +170,12 @@ class XQ2PluginTest {
         plugin.messageType_c(ascii("saveConfiguration"));
         plugin.messageType_c(ascii("restartDevice"));
         plugin.messageType_c(ascii("getMemoryData"));
+        plugin.messageType_c(ascii("humidityOffset=0"));
+        plugin.messageType_c(ascii("eraseMemory"));
 
         assertEquals(List.of("/SRN=00067909\r\n", "/DRR=0005\r\n", "/FMO=1\r\n",
-                "/STA\r\n", "/STP\r\n", "/SAV\r\n", "/RST\r\n", "/RDB\r\n"), device.sent);
+                "/STA\r\n", "/STP\r\n", "/SAV\r\n", "/RST\r\n", "/RDB\r\n",
+                "/CHB=0\r\n", "/ERA\r\n"), device.sent);
     }
 
     @Test
@@ -194,9 +199,13 @@ class XQ2PluginTest {
         assertEquals(null, XQ2Plugin.format("SRN", "100000000"));
         assertEquals(null, XQ2Plugin.format("DRR", "10000")); // the XQ2 would store 0
         assertEquals(null, XQ2Plugin.format("ST0", "abc"));   // the XQ2 would store 0
-        assertEquals("00000000", XQ2Plugin.format("SRN", "0"));
+        assertEquals(null, XQ2Plugin.format("SRN", "0"));   // the XQ2 refuses zero
+        assertEquals("00000001", XQ2Plugin.format("SRN", "1"));
         assertEquals("9999", XQ2Plugin.format("DRR", "9999"));
-        assertEquals("+000", XQ2Plugin.format("CHB", "0"));
+        assertEquals("0", XQ2Plugin.format("CHB", "0"));    // "+000" is refused
+        assertEquals("0", XQ2Plugin.format("CHB", "-0"));
+        assertEquals("+999", XQ2Plugin.format("CHB", "999"));
+        assertEquals(null, XQ2Plugin.format("CHB", "1000"));
         assertEquals("-015", XQ2Plugin.format("CHB", "-15"));
         // A coefficient from a calibration file keeps all nine digits.
         assertEquals("+9.05774591E-04", XQ2Plugin.format("ST0", "+9.05774591E-004"));

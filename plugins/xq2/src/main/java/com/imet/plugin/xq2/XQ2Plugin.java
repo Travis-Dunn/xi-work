@@ -23,9 +23,9 @@ public class XQ2Plugin implements PluginTest {
     /* How long to wait for a reply. The slowest seen was 70 ms. */
     private static final long REPLY_TIMEOUT_MS = 1000;
 
-    /* How long to wait for /ERA: the manual says an erase takes up to a
-       minute. Not yet tried on a device. */
-    private static final long ERASE_TIMEOUT_MS = 90000;
+    /* How long to wait for /ERA. A full memory took 64 s to erase, during
+       which the XQ2 sends nothing and answers nothing; allow twice that. */
+    private static final long ERASE_TIMEOUT_MS = 130000;
 
     /* Set by the app once it has opened the port; null when
        disconnected. All access is synchronized, so one exchange with the
@@ -219,8 +219,8 @@ public class XQ2Plugin implements PluginTest {
             switch (key) {
                 case "SRN": {
                     // The SoW (#48) asks for any unsigned 32 bit integer,
-                    // but the XQ2 refuses more than 8 digits.
-                    if (!value.matches("\\d{1,8}")) {
+                    // but the XQ2 takes 1 to 99999999 only.
+                    if (!value.matches("\\d{1,8}") || Long.parseLong(value) == 0) {
                         return null;
                     }
                     return String.format("%08d", Long.parseLong(value));
@@ -236,13 +236,14 @@ public class XQ2Plugin implements PluginTest {
                 case "FMO":
                     return value.matches("[012]") ? value : null;
                 case "CHB": {
-                    // Tenths of a percent of humidity. +5000 was refused
-                    // and +500 taken; three digits is the guess between.
-                    // Zero can't yet be set: the XQ2 refused "+000".
+                    // Tenths of a percent of humidity, -999 to +999.
                     if (!value.matches("[+-]?\\d{1,3}")) {
                         return null;
                     }
-                    return String.format("%+04d", Integer.parseInt(value));
+                    int offset = Integer.parseInt(value);
+                    // Zero must go without a sign: the XQ2 takes "0" and
+                    // "000" but refuses "+000", "+0", "-0" and "00".
+                    return (offset == 0) ? "0" : String.format("%+04d", offset);
                 }
                 default: {
                     // ST0-ST3
@@ -327,8 +328,10 @@ public class XQ2Plugin implements PluginTest {
                 String reply = sb.substring(0, newline).trim();
                 sb.delete(0, newline + 1);
                 String upper = reply.toUpperCase(Locale.ROOT);
+                // /ERA's answer is "Starting to erase..." with no line
+                // ending, then "OK" a minute later on the same line.
                 if (isError(reply)
-                        || (expected.equals("OK") ? upper.equals("OK")
+                        || (expected.equals("OK") ? upper.endsWith("OK")
                                                   : upper.startsWith(expected + "="))) {
                     return reply;
                 }

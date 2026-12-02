@@ -1,6 +1,6 @@
 {
 	"lexiconSpecificationVersion": "0.2.0",
-	"lexiconVersion": "0.2.0",
+	"lexiconVersion": "0.3.0",
 	"deviceName": "iMet-XQ2",
 	"deviceID": 1,
 	"pluginFileName": "XQ2Plugin.jar",
@@ -41,7 +41,7 @@
 				"argument_c_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/SRN command. An unsigned integer of at most 8 digits: the device refuses more. It reports it with 8 digits, zero padded."
+			"implementationNote": "/SRN command. A whole number from 1 to 99999999: the device refuses zero and anything longer. It reports it with 8 digits, zero padded."
 		},
 		{
 			"messageName": "dataRate",
@@ -92,7 +92,7 @@
 				"argument_c_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/CHB command. An integer: the offset in tenths of a percent of humidity (50 adds 5.0 %), not the hundredths the manual gives. The device reports it signed, with 3 digits."
+			"implementationNote": "/CHB command. An integer: the offset in tenths of a percent of humidity (50 adds 5.0 %), not the hundredths the manual gives. -999 to 999. The device reports it signed, with 3 digits."
 		},
 		{
 			"messageName": "steinhartCoefficient0",
@@ -220,7 +220,7 @@
 				"return_q_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/MEM? poll. Returned as the device reports it: a full memory reported 0999, which looks like tenths of a percent rather than the 0-100 the manual gives."
+			"implementationNote": "/MEM? poll. Returned as the device reports it, in tenths of a percent (0999 when full), not the 0-100 the manual gives."
 		},
 		{
 			"messageName": "packetCount",
@@ -235,7 +235,7 @@
 				"return_q_len": 1
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/CNT? poll."
+			"implementationNote": "/CNT? poll. The device reports it with 5 digits, zero padded."
 		},
 		{
 			"messageName": "getMemoryData",
@@ -265,7 +265,7 @@
 				"argument_c_len": 0
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/ERA command. No argument required. The manual says this can take up to a minute."
+			"implementationNote": "/ERA command. No argument required. Erasing a full memory took 64 seconds, during which the device sends nothing and answers nothing; the command returns when the device says it has finished."
 		}
 	]
 }

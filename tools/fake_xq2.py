@@ -2,8 +2,8 @@
 """A stand-in for an iMet-XQ2, for testing without hardware.
 
 Replies, the data line, both memory dumps, the limits of the settings,
-/SAV and /RST follow captures from a real XQ2
-(docs/xq2-device-notes.md). Still a guess: /ERA.
+/SAV, /RST and /ERA follow captures from a real XQ2
+(docs/xq2-device-notes.md).
 
   python3 tools/fake_xq2.py --link /tmp/xq2
   (then connect to /tmp/xq2)
@@ -93,7 +93,7 @@ def main():
             # Tenths of a percent, by the look of it: 0999 when full.
             send("MEM=%04d\r\n" % min(999, args.records * 1000 // capacity))
         elif command == "/CNT?":
-            send("CNT=%d\r\n" % args.records)
+            send("CNT=%05d\r\n" % args.records)
         elif command == "/RDA":
             for i in range(args.records):
                 send(data_line(i))
@@ -113,16 +113,16 @@ def main():
         elif command[4:5] == "=" and key in settings:
             try:
                 value = int(command[5:])
-                limits = {"SRN": (0, 99999999), "DRR": (1, 9999),
+                limits = {"SRN": (1, 99999999), "DRR": (1, 9999),
                           "FMO": (0, 2), "CHB": (-999, 999)}[key]
                 if not limits[0] <= value <= limits[1]:
                     raise ValueError
-                if key == "CHB" and value == 0:
-                    raise ValueError  # a real XQ2 refused /CHB=+000
+                if key == "CHB" and value == 0 and command[5:] not in ("0", "000"):
+                    raise ValueError  # a real XQ2 takes zero only as 0 or 000
                 settings[key] = value
                 send("%s=%s\r\n" % (key, formats[key] % settings[key]))
             except ValueError:
-                send("ERR03\r\n")  # guess
+                send("ERR03\r\n")
         elif key in ("ST0", "ST1", "ST2", "ST3") and command[4:] == "?":
             send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
         elif key in ("ST0", "ST1", "ST2", "ST3") and command[4:5] == "=":
@@ -136,8 +136,12 @@ def main():
             coefficients[int(key[2])] = ("%+.6e" % number) if number else "0"
             send("%s=%s\r\n" % (key, coefficients[int(key[2])]))
         elif command == "/ERA":
+            # As a real XQ2: a notice with no line ending, silence while
+            # it erases (64 s on a real one), then OK.
+            send("\nStarting to erase...")
+            time.sleep(64 if args.real_speed else 3)
             args.records = 0
-            send("OK\r\n")  # guess
+            send("OK\r\n")
         elif command == "/RST":
             # What wasn't saved is lost, and the stream is on again a
             # few seconds later.
