@@ -201,6 +201,105 @@ public class XQ2Connection implements AutoCloseable {
         return new Memory(ask("memoryUsage"), ask("packetCount"));
     }
 
+    /**
+     * Brings the device to the given settings (SoW #44): sends the ones
+     * that differ from what it holds, saves them (/SAV), and reads all the
+     * settings back. Only what differs is sent, because writing a
+     * coefficient back is not harmless: the device cuts it to seven
+     * digits each time. Don't call it on the EDT. Never throws.
+     *
+     * @param wanted the settings to write; every value must be given
+     * @return the settings the device does not now hold as asked, by
+     *         name; empty if it holds them all
+     */
+    public List<String> configure(XQ2Settings wanted) {
+        Console.log("XQ2 configuring");
+        XQ2Settings now = settings;
+        if (now == null || !now.isComplete()) {
+            now = readSettings();
+        }
+        List<String> lacking = wanted.differencesFrom(now);
+        if (lacking.isEmpty()) {
+            Console.log("XQ2 already holds these settings");
+            return lacking;
+        }
+        Console.log("XQ2 sending: " + String.join(", ", lacking));
+        if (lacking.contains(XQ2Settings.SERIAL_NUMBER)) {
+            command("serialNumber=" + wanted.serialNumber());
+        }
+        if (lacking.contains(XQ2Settings.DATA_INTERVAL)) {
+            command("dataRate=" + wanted.dataRate());
+        }
+        if (lacking.contains(XQ2Settings.LOGGING_MODE)) {
+            command("loggingMode=" + wanted.loggingMode());
+        }
+        if (lacking.contains(XQ2Settings.HUMIDITY_OFFSET)) {
+            command("humidityOffset=" + wanted.humidityOffset());
+        }
+        for (int i = 0; i < 4; i++) {
+            if (lacking.contains(XQ2Settings.coefficientName(i))) {
+                command("steinhartCoefficient" + i + "=" + wanted.coefficients().get(i));
+            }
+        }
+        // Without this the device forgets them at its next restart.
+        command("saveConfiguration");
+
+        List<String> refused = wanted.differencesFrom(readSettings());
+        Console.log(refused.isEmpty() ? "XQ2 configured"
+                : "XQ2 does not hold: " + String.join(", ", refused));
+        return refused;
+    }
+
+    /** Starts (/STA) or stops (/STP) the data stream (SoW #45). Not on the EDT. */
+    public void setDataStream(boolean on) {
+        command("toggleDataStream=" + (on ? "1" : "0"));
+    }
+
+    /**
+     * Restarts the XQ2 (SoW #47), waits for it to come back, and reads
+     * its settings again. It streams data after a restart whatever it was
+     * doing before. Takes about five seconds; not on the EDT.
+     */
+    public XQ2Settings restart() {
+        Console.log("XQ2 restarting");
+        command("restartDevice");
+        try {
+            // Data lines started again 3.6 s after /RST on a real XQ2.
+            Thread.sleep(RESTART_WAIT_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return readSettings();
+    }
+
+    /** How long {@link #restart} waits before asking the XQ2 anything. */
+    private static final int RESTART_WAIT_MS = 5000;
+
+    /**
+     * Has the XQ2 send its memory in binary (SoW #54). It arrives on the
+     * port for a receive listener to take; see {@link XQ2MemoryDownload}.
+     * Stop the data stream first. Returns once the request is sent.
+     */
+    public void startMemoryData() {
+        Console.log("XQ2 asking for the memory");
+        command("getMemoryData");
+    }
+
+    /**
+     * Erases the XQ2's memory and waits for it to finish, which took 64 s
+     * for a full memory; the XQ2 sends and answers nothing meanwhile. Not
+     * on the EDT.
+     */
+    public void eraseMemory() {
+        Console.log("XQ2 erasing the memory");
+        command("eraseMemory");
+        Console.log("XQ2 erase finished");
+    }
+
+    private void command(String command) {
+        plugin.messageType_c(command.getBytes(StandardCharsets.US_ASCII));
+    }
+
     private String ask(String message) {
         byte[] answer = plugin.messageType_q(message.getBytes(StandardCharsets.US_ASCII));
         return (answer == null) ? null : new String(answer, StandardCharsets.US_ASCII).trim();

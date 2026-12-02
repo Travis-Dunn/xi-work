@@ -153,6 +153,7 @@ public class TabContentPanel extends JPanel {
             case "IMet-XQ2" -> {
                 views.add(VIEW_DATA);
                 XQ2DataPanel data = new XQ2DataPanel();
+                data.setManufacturingEnabled(manufacturingEnabled);
                 data.setConnection(hardwarePanel.getXQ2Connection());
                 bodyPanel.add(data, VIEW_DATA);
             }
@@ -192,6 +193,20 @@ public class TabContentPanel extends JPanel {
     /** @param listener run on the EDT each time {@link #getLastSent()} changes */
     public void setActivityListener(Runnable listener) {
         this.activityListener = listener;
+    }
+
+    /** Whether manufacturing features are on (SoW #5). */
+    private boolean manufacturingEnabled;
+
+    /** Shows or hides this tab's manufacturing features. */
+    public void setManufacturingEnabled(boolean enabled) {
+        manufacturingEnabled = enabled;
+        hardwarePanel.setManufacturingEnabled(enabled);
+        for (Component c : bodyPanel.getComponents()) {
+            if (c instanceof XQ2DataPanel dp) {
+                dp.setManufacturingEnabled(enabled);
+            }
+        }
     }
 
     /** Called when this tab is closed: disconnects its device. */
