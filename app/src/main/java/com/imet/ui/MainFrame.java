@@ -77,9 +77,17 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         setMinimumSize(new Dimension(800, 500));
         setLocationRelativeTo(null);
 
-        if (Loader.LoadLexiconsAndPlugins() != Loader.SUCCESS) {
-            ErrorHandler.ShowDialog("Error", "Critical",
-                    "Problem");
+        int loaded = Loader.LoadLexiconsAndPlugins();
+        if (loaded != Loader.SUCCESS) {
+            // Without them no device can be selected; say what is missing
+            // and where it was looked for.
+            String missing = (loaded == Loader.NO_PLUGIN_DIR) ? "plugins"
+                    : (loaded == Loader.NO_LEXICONS_DIR) ? "lexicons" : null;
+            ErrorHandler.ShowDialog("Error", "Error", (missing == null)
+                    ? "The device plugins could not be loaded."
+                    : "The " + missing + " folder was not found, so no device"
+                    + " can be used.<br><br>It belongs next to xi-app.jar, in "
+                    + com.imet.AppPaths.home() + ".");
             consoleThread = null;
         } else {
             consoleThread = new Thread(this::tempCliTest, "imet-console");
@@ -462,7 +470,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     // ────────────────────────────────────────────────────────────────────────
 
     private static final String[] ALL_PRODUCTS =
-            {"IMet-X4", "IMet-XQ2", "IMet-XF", "IMet-4RSB"};
+            {"iMet-X4", "iMet-XQ2", "iMet-XF", "iMet-4RSB"};
 
     @Override
     public void onResourcesChanged(Set<String> lexiconDevices,

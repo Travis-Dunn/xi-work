@@ -201,7 +201,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         leftPanel.add(Box.createVerticalStrut(4));
 
         productGroup = new ButtonGroup();
-        String[] products = {"IMet-X4", "IMet-XQ2", "IMet-XF", "IMet-4RSB"};
+        String[] products = {"iMet-X4", "iMet-XQ2", "iMet-XF", "iMet-4RSB"};
 
         JPanel productGrid = new JPanel(new GridBagLayout());
         productGrid.setBackground(CARD_BG);
@@ -290,8 +290,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         detailsCardPanel.setBackground(CARD_BG);
         detailsCardPanel.setVisible(false);
 
-        detailsCardPanel.add(buildIMetX4Panel(), "IMet-X4");
-        detailsCardPanel.add(buildXQ2Panel(), "IMet-XQ2");
+        detailsCardPanel.add(buildIMetX4Panel(), "iMet-X4");
+        detailsCardPanel.add(buildXQ2Panel(), "iMet-XQ2");
 
         JPanel detailsWrapper = new JPanel(new BorderLayout());
         detailsWrapper.setBackground(CARD_BG);
@@ -655,7 +655,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
     private void onProductSelected(String product) {
         // IMet-XF and IMet-4RSB are placeholders — selecting them does nothing.
-        if ("IMet-XF".equals(product) || "IMet-4RSB".equals(product)) {
+        if ("iMet-XF".equals(product) || "iMet-4RSB".equals(product)) {
             detailsCardPanel.setVisible(false);
             return;
         }
@@ -922,7 +922,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             int oldBaud = j3Connection.getBaudRate();
             forceDisconnectJ3();
             applyJ3Baud(baud);
-            showErrorNotice("The X4's J3 baud rate changed from " + oldBaud + " to "
+            showNotice("Notice", BUTTON_COLOR, "The X4's J3 baud rate changed from " + oldBaud + " to "
                     + baud + ", so J3 was disconnected.<br><br>"
                     + "Connect J3 again to use the new rate.");
         } else if (!j3Connected) {
@@ -1283,8 +1283,17 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      * error conditions such as attempting to connect J3 before J1.
      */
     private void showErrorNotice(String errorMessage) {
+        showNotice("Error", ERROR_RED, errorMessage);
+    }
+
+    /**
+     * Non-modal dialog with the given title, repeated as a heading in the
+     * given color: red for errors, blue for something the user is only
+     * being told.
+     */
+    private void showNotice(String title, Color color, String errorMessage) {
         Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(owner, "Error");
+        JDialog dialog = new JDialog(owner, title);
         dialog.setModal(false);
         dialog.setResizable(false);
 
@@ -1293,9 +1302,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         content.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
         content.setBackground(CARD_BG);
 
-        JLabel heading = new JLabel("Error");
+        JLabel heading = new JLabel(title);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 15f));
-        heading.setForeground(ERROR_RED);
+        heading.setForeground(color);
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
         content.add(heading);
 
@@ -1409,7 +1418,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         Set<String> detectedProducts = new java.util.HashSet<>();
         for (DiscoveredDevice device : devices) {
             switch (device.deviceType()) {
-                case IMET_X4 -> detectedProducts.add("IMet-X4");
+                case IMET_X4 -> detectedProducts.add("iMet-X4");
                 // Future device types map here.
             }
         }

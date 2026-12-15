@@ -9,8 +9,8 @@ public class ErrorHandler {
     private static final String MISSING_STR = "MISSING STR";
 
     /**
-     * Draws a side effect free dialog in the center of the screen titled
-     * "Error".
+     * Draws a side effect free error dialog in the center of the screen,
+     * with its heading in the SoW's red.
      *
      * @param title Title
      * @param hdg   Heading
@@ -34,7 +34,8 @@ public class ErrorHandler {
 
         JLabel header = new JLabel(hdg);
         header.setFont(header.getFont().deriveFont(Font.BOLD, 15f));
-        header.setForeground(Colors.ORANGE);
+        // Errors are red; orange is for warnings (SoW #6, #7).
+        header.setForeground(Colors.RED);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
         pnl.add(header);
 

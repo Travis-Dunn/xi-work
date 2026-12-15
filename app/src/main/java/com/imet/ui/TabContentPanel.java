@@ -132,7 +132,7 @@ public class TabContentPanel extends JPanel {
         views.add(VIEW_HARDWARE);
 
         switch (device) {
-            case "IMet-X4" -> {
+            case "iMet-X4" -> {
                 views.add(VIEW_CONFIGURATION);
                 views.add(VIEW_DATA);
                 ConfigurationPanel configuration = new ConfigurationPanel();
@@ -153,7 +153,7 @@ public class TabContentPanel extends JPanel {
                 bodyPanel.add(configuration, VIEW_CONFIGURATION);
                 bodyPanel.add(data, VIEW_DATA);
             }
-            case "IMet-XQ2" -> {
+            case "iMet-XQ2" -> {
                 views.add(VIEW_DATA);
                 XQ2DataPanel data = new XQ2DataPanel();
                 data.setManufacturingEnabled(manufacturingEnabled);

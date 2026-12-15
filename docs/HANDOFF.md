@@ -43,7 +43,11 @@ when work drifts into pluginBase/framework territory.
   jssc's SLF4J warning.
 - **Build:** from the root, `mvn clean package` (or `verify`). That produces:
   - the runnable folder `distribution/target/xi-work/`
-  - the portable zip `distribution/target/xi-work-0.1.0.zip` (needs Java 17+)
+  - the portable zip `distribution/target/xi-work-0.3.1.zip` (needs Java 17+)
+- **Version:** set once, in the six POMs (`<version>`, the root and each
+  module's `<parent>`). The build writes it into the app's
+  `version.properties`, which the title and the part number read
+  (`AppInfo`). Bump it for each build sent to QA.
 - **Stale-copy trap:** building or running from IntelliJ does NOT refresh
   `plugins/X4Plugin.jar` or `lexicons/` in the distribution folder. After any
   plugin or lexicon change, run the root Maven build. A stale plugin caused a
@@ -352,8 +356,9 @@ I checked the layout against XS on Windows; it looks good.
      - Can commands be dropped while publishing?
      - Did XS turn TDP off for configuration reads?
      - Could GPS state matter? (0 vs 10 satellites on different days.)
-2. **DPF=10 gives `DPF=ERR`.** The manual says "between 0 and 10", but the
-   Configuration spinner allows 10. Ask the client.
+2. **DPF=10 gives `DPF=ERR`.** The manual says "between 0 and 10". The
+   Configuration spinner now stops at 9.99 (QA's note on #18). What the
+   firmware's real upper limit is, is still a question for the client.
 3. **#14: poll on connect.** Done 2026-11-12 (see Architecture). Still
    open: the client asked for a cache that re-reads whenever something
    changes; for now it is read once per connection.

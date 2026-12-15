@@ -330,7 +330,7 @@ public class Harness {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 ButtonGroup g = (ButtonGroup) get(hw, "productGroup");
-                for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("IMet-X4")) b.doClick();
+                for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("iMet-X4")) b.doClick();
                 @SuppressWarnings("unchecked") JComboBox<String> combo = (JComboBox<String>) get(hw, "j1ComPortCombo");
                 combo.addItem(port); combo.setSelectedItem(port);
                 call(hw, "onJ1Connect");

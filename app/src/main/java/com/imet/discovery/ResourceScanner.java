@@ -32,10 +32,10 @@ public class ResourceScanner {
      * but the key must be lowercase for case-insensitive matching.
      */
     private static final Map<String, String> DEVICE_NAME_MAP = Map.of(
-            "imet-x4",  "IMet-X4",
-            "imet-xq2", "IMet-XQ2",
-            "imet-xf",  "IMet-XF",
-            "imet-4rsb","IMet-4RSB"
+            "imet-x4",  "iMet-X4",
+            "imet-xq2", "iMet-XQ2",
+            "imet-xf",  "iMet-XF",
+            "imet-4rsb","iMet-4RSB"
     );
 
     private final Path lexiconsDir;

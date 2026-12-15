@@ -1,3 +1,5 @@
 @echo off
 cd /d "%~dp0"
-java -jar xi-app.jar %*
+rem javaw, so that no console window comes with the app. To see the app's
+rem console log, run:  java -jar xi-app.jar
+start "" javaw -jar xi-app.jar %*

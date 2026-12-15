@@ -86,11 +86,14 @@ public class ConfigurationPanel extends JPanel {
     private JTextField srnField;
 
     /**
-     * Data Publishing Frequency — floating-point, 0.0–10.0 Hz (§3.3.6).
+     * Data Publishing Frequency — floating-point, 0.0–{@value #DPF_MAX} Hz (§3.3.6).
      * Model uses double rather than int so fractional firmware values round-trip
      * without loss.
      */
     private JSpinner dpfSpinner;
+
+    /** The highest frequency offered; the X4 refuses 10. */
+    private static final double DPF_MAX = 9.99;
 
     /**
      * Pressure Bias — floating-point, -99999.99–99999.99 (§3.3.8).
@@ -924,8 +927,10 @@ public class ConfigurationPanel extends JPanel {
         gbc.gridx = 1;
         row.add(createFieldColumn("X4 Serial Number", srnField), gbc);
 
-        // Data Publishing Freq. — double model, 0.0–10.0 Hz (spec §3.3.6 says ≤10 Hz).
-        dpfSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, 10.0, 0.5));
+        // Data Publishing Freq. — double model, 0.0 to just under 10 Hz. The
+        // manual (§3.3.6) says "between 0 and 10", and a real X4 refuses 10
+        // itself with DPF=ERR (QA, 2026-12-02).
+        dpfSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, DPF_MAX, 0.5));
         showAllDigits(dpfSpinner);
         gbc.gridx = 2;
         row.add(createFieldColumn("Data Publishing Freq.", dpfSpinner), gbc);

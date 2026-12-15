@@ -110,7 +110,7 @@ public class XQ2Tab {
             java.lang.reflect.Field m = fr.getClass().getDeclaredField("manufacturingEnabled"); m.setAccessible(true); m.set(fr, true);
             Harness.call(fr, "onManufacturingToggled");
             ButtonGroup g = (ButtonGroup) Harness.get(hw, "productGroup");
-            for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("IMet-XQ2")) b.doClick();
+            for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("iMet-XQ2")) b.doClick();
             @SuppressWarnings("unchecked") JComboBox<String> combo = (JComboBox<String>) Harness.get(hw, "xq2ComPortCombo");
             combo.addItem(port); combo.setSelectedItem(port);
             connect.doClick();
