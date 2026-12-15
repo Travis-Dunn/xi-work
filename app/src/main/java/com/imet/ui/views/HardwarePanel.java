@@ -9,9 +9,6 @@ import com.imet.device.X4Settings;
 import com.imet.plugin.Loader;
 import com.imet.plugin.PluginTest;
 import java.util.function.Consumer;
-import com.imet.serial.DeviceScanner;
-import com.imet.serial.DeviceScannerListener;
-import com.imet.serial.DiscoveredDevice;
 
 import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
@@ -19,7 +16,6 @@ import javax.swing.event.PopupMenuListener;
 import java.awt.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 
 import jssc.SerialPortList;
 
@@ -41,8 +37,7 @@ import jssc.SerialPortList;
  * Per SoW: serial number, firmware version and reprogramming controls are
  * <b>not</b> present on this screen — they will live elsewhere (TBD).
  */
-public class HardwarePanel extends JPanel implements DeviceScannerListener {
-    private Set<DiscoveredDevice> discoveredDevices = Set.of();
+public class HardwarePanel extends JPanel {
 
     private static final Color BACKGROUND   = new Color(228, 230, 235);
     private static final Color CARD_BG      = Color.WHITE;
@@ -89,10 +84,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     /** Indicator labels keyed by product name for each column. */
     private final Map<String, JLabel> lexiconIndicators = new LinkedHashMap<>();
     private final Map<String, JLabel> pluginIndicators = new LinkedHashMap<>();
-    private final Map<String, JLabel> detectedIndicators = new LinkedHashMap<>();
-
-    /** All components in the "Detected" column (header + indicators) for show/hide. */
-    private final java.util.List<JComponent> detectedColumnComponents = new java.util.ArrayList<>();
 
     /** Tracks whether a lexicon / plugin is available for each product. */
     private final Map<String, Boolean> lexiconAvailable = new LinkedHashMap<>();
@@ -164,13 +155,10 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         return j3Connected ? j3Connection : null;
     }
 
-    /** The port scanner shared by every tab. */
-    private final DeviceScanner scanner;
-
     /** True once this panel's tab has been closed. */
     private boolean closed;
 
-    public HardwarePanel(DeviceScanner scanner) {
+    public HardwarePanel() {
         setLayout(new BorderLayout());
         setBackground(BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
@@ -230,14 +218,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         pluginHeader.setForeground(SECONDARY_GRAY);
         productGrid.add(pluginHeader, pgc);
 
-        pgc.gridx = 3;
-        JLabel detectedHeader = new JLabel("Detected");
-        detectedHeader.setFont(detectedHeader.getFont().deriveFont(Font.PLAIN, 10f));
-        detectedHeader.setForeground(SECONDARY_GRAY);
-        detectedHeader.setVisible(false);
-        productGrid.add(detectedHeader, pgc);
-        detectedColumnComponents.add(detectedHeader);
-
         pgc.anchor = GridBagConstraints.WEST;
 
         // ── Product rows (gridy = 1..4) ──
@@ -264,13 +244,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             JLabel pluginInd = createIndicator(false);
             productGrid.add(pluginInd, pgc);
             pluginIndicators.put(product, pluginInd);
-
-            pgc.gridx = 3;
-            JLabel detectedInd = createIndicator(false);
-            detectedInd.setVisible(false);
-            productGrid.add(detectedInd, pgc);
-            detectedIndicators.put(product, detectedInd);
-            detectedColumnComponents.add(detectedInd);
 
             pgc.anchor = GridBagConstraints.WEST;
 
@@ -305,9 +278,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         wrapper.add(card, BorderLayout.NORTH);
 
         add(wrapper, BorderLayout.CENTER);
-
-        this.scanner = scanner;
-        scanner.addListener(this);
     }
 
     /**
@@ -324,7 +294,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         if (j1Connected) {
             onJ1Connect(); // the Disconnect path; takes J3 down first
         }
-        scanner.removeListener(this);
     }
 
     // ────────────────────────────────────────────────────────────────────────
@@ -620,19 +589,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     private void setIndicator(JLabel label, boolean ok) {
         label.setText(ok ? ICON_CHECK : ICON_X);
         label.setForeground(ok ? DETECTED_GREEN : ERROR_RED);
-    }
-
-    /**
-     * Shows or hides the "Detected" column (header + all per-product
-     * indicators).  Called by the owning frame when the manufacturing
-     * features toggle changes.
-     */
-    public void setManufacturingEnabled(boolean enabled) {
-        for (JComponent comp : detectedColumnComponents) {
-            comp.setVisible(enabled);
-        }
-        revalidate();
-        repaint();
     }
 
     /** Updates the lexicon indicator for the given product. */
@@ -1406,24 +1362,5 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         button.setOpaque(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return button;
-    }
-
-    @Override
-    public void onDevicesChanged(Set<DiscoveredDevice> devices) {
-        this.discoveredDevices = devices;
-
-        // Build a set of product names that have a detected device.
-        Set<String> detectedProducts = new java.util.HashSet<>();
-        for (DiscoveredDevice device : devices) {
-            switch (device.deviceType()) {
-                case IMET_X4 -> detectedProducts.add("iMet-X4");
-                // Future device types map here.
-            }
-        }
-
-        // Update each detected indicator.
-        for (Map.Entry<String, JLabel> entry : detectedIndicators.entrySet()) {
-            setIndicator(entry.getValue(), detectedProducts.contains(entry.getKey()));
-        }
     }
 }

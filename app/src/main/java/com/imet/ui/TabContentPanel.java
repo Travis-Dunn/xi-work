@@ -1,6 +1,5 @@
 package com.imet.ui;
 
-import com.imet.serial.DeviceScanner;
 import com.imet.ui.views.ConfigurationPanel;
 import com.imet.ui.views.HardwarePanel;
 import com.imet.ui.views.X4DataPanel;
@@ -41,10 +40,10 @@ public class TabContentPanel extends JPanel {
     /** Run on the EDT each time {@link #getLastSent()} changes. */
     private Runnable activityListener;
 
-    public TabContentPanel(DeviceScanner scanner) {
+    public TabContentPanel() {
         setLayout(new BorderLayout());
 
-        hardwarePanel = new HardwarePanel(scanner);
+        hardwarePanel = new HardwarePanel();
 
         breadcrumbBar = new BreadcrumbBar(this);
         add(breadcrumbBar, BorderLayout.NORTH);
@@ -204,7 +203,6 @@ public class TabContentPanel extends JPanel {
     /** Shows or hides this tab's manufacturing features. */
     public void setManufacturingEnabled(boolean enabled) {
         manufacturingEnabled = enabled;
-        hardwarePanel.setManufacturingEnabled(enabled);
         for (Component c : bodyPanel.getComponents()) {
             if (c instanceof XQ2DataPanel dp) {
                 dp.setManufacturingEnabled(enabled);

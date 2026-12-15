@@ -9,7 +9,6 @@ import com.imet.error.ErrorHandler;
 import com.imet.graph.GraphPanel;
 import com.imet.plugin.LexiconTest;
 import com.imet.plugin.PluginTest;
-import com.imet.serial.DeviceScanner;
 import com.imet.ui.views.HardwarePanel;
 import com.imet.plugin.Loader;
 
@@ -60,7 +59,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     /** Turns the indicator to "Idle" once nothing has been sent for a while. */
     private final Timer activityTimer = new Timer(500, e -> refreshActivity());
 
-    DeviceScanner deviceScanner;
     private final ResourceScanner resourceScanner;
     private final Thread consoleThread;
 
@@ -106,10 +104,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         tabbedPane = new JTabbedPane(JTabbedPane.TOP);
         tabbedPane.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
-
-        deviceScanner = new DeviceScanner();
-        // Scanner starts stopped; it is activated when manufacturing
-        // features are enabled via the application menu (SoW req #5).
 
         Path lexpath = AppPaths.lexiconsDir();
 
@@ -440,12 +434,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
      * the manufacturing features, this is just a placeholder.").
      */
     private void onManufacturingToggled() {
-        if (manufacturingEnabled) {
-            deviceScanner.start();
-        } else {
-            deviceScanner.stop();
-        }
-
         activityBar.setVisible(manufacturingEnabled);
         if (manufacturingEnabled) {
             refreshActivity();
@@ -522,7 +510,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     private void addNewTab() {
         tabCounter++;
         String title = (tabCounter == 1) ? "New Tab" : "New Tab " + tabCounter;
-        TabContentPanel content = new TabContentPanel(deviceScanner);
+        TabContentPanel content = new TabContentPanel();
         // A new tab has to be told what the scanner already found, or it
         // takes every product's lexicon and plugin to be missing.
         showResources(content.GetHardwarePanel());
