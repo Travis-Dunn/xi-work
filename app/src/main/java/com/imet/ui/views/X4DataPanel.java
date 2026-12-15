@@ -160,6 +160,15 @@ public class X4DataPanel extends JPanel {
     /** True while the X4 is being asked to erase, or for the card's size. */
     private boolean cardBusy;
 
+    /** True while the Configuration screen is writing to the X4. */
+    private boolean configuring;
+
+    /** Told when the card starts or stops keeping the X4 busy; may be null. */
+    private Consumer<Boolean> cardBusyListener;
+
+    /** What {@link #cardBusyListener} was last told. */
+    private boolean cardBusyTold;
+
     /** Toggles between "Start Logging" and "Stop Logging" (#37). */
     private JButton logButton;
 
@@ -653,14 +662,51 @@ public class X4DataPanel extends JPanel {
     /** Enables the card buttons for what is going on. */
     private void updateCardButtons() {
         boolean connected = connection != null;
-        eraseCardButton.setEnabled(connected && !cardBusy && download == null);
-        getFromCardButton.setEnabled(connected && !cardBusy);
+        boolean free = connected && !cardBusy && !configuring;
+        eraseCardButton.setEnabled(free && download == null);
+        getFromCardButton.setEnabled(free);
         getFromCardButton.setText(download != null ? "Cancel" : "Get from Card");
+        String why = (connected && configuring)
+                ? "Wait for the X4 to be configured" : null;
+        eraseCardButton.setToolTipText(why);
+        getFromCardButton.setToolTipText(why);
+
+        boolean busy = cardBusy || download != null;
+        if (busy != cardBusyTold) {
+            cardBusyTold = busy;
+            if (cardBusyListener != null) {
+                cardBusyListener.accept(busy);
+            }
+        }
+    }
+
+    /**
+     * @param listener called on the EDT with true when an erase or a
+     *                 download starts, and false when it is over. Nothing
+     *                 else should be sent to the X4 in between: it is
+     *                 either sending the card's data or part way through
+     *                 the commands an erase takes.
+     */
+    public void setCardBusyListener(Consumer<Boolean> listener) {
+        this.cardBusyListener = listener;
+    }
+
+    /**
+     * Called on the EDT when the Configuration screen starts or stops
+     * writing to the X4. The card buttons are disabled meanwhile: an
+     * erase turns data publishing off and on, which would get in the way
+     * of the settings being written and read back.
+     */
+    public void setConfiguring(boolean configuring) {
+        this.configuring = configuring;
+        updateCardButtons();
     }
 
     /**
      * Erase Card (#35): asks first, since it can't be undone, then has
-     * the X4 erase its card's log and says how that went.
+     * the X4 erase its card's log and says how that went. The X4 only
+     * erases while it isn't publishing data, so the connection turns
+     * publishing off for the erase and back on afterwards.
      */
     private void onEraseCard() {
         X4Connection conn = connection;
@@ -668,10 +714,12 @@ public class X4DataPanel extends JPanel {
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
-                "Erase Card irreversibly deletes the data on the X4's microSD card.",
+                "Erase Card irreversibly deletes the data on the X4's microSD card.\n"
+                        + "If data publishing is on, it is paused for a few seconds meanwhile.",
                 "Erase Card", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE);
-        if (answer != JOptionPane.OK_OPTION || connection != conn || cardBusy) {
+        if (answer != JOptionPane.OK_OPTION || connection != conn || cardBusy
+                || configuring) {
             return;
         }
 
@@ -679,9 +727,9 @@ public class X4DataPanel extends JPanel {
         updateCardButtons();
         showLogStatus("Erasing the card\u2026", BUTTON_COLOR);
 
-        new SwingWorker<X4Connection.CardErase, Void>() {
+        new SwingWorker<X4Connection.CardEraseResult, Void>() {
             @Override
-            protected X4Connection.CardErase doInBackground() {
+            protected X4Connection.CardEraseResult doInBackground() {
                 return conn.eraseCard();
             }
 
@@ -692,18 +740,29 @@ public class X4DataPanel extends JPanel {
                 }
                 cardBusy = false;
                 updateCardButtons();
-                X4Connection.CardErase result;
+                X4Connection.CardEraseResult result;
                 try {
                     result = get();
                 } catch (Exception e) {
                     showLogStatus("Erasing the card failed: " + e, ERROR_RED);
                     return;
                 }
-                switch (result) {
-                    case ERASED -> showLogStatus("Card erased", STATUS_GREY);
-                    case NO_CARD -> showLogStatus("Card not detected", ERROR_RED);
-                    default -> showLogStatus(
-                            "The X4 did not say the card was erased", ERROR_RED);
+                String text = switch (result.erase()) {
+                    case ERASED -> "Card erased";
+                    case NO_CARD -> "Card not detected";
+                    case PUBLISHING_ON -> "Card not erased: the X4 did not"
+                            + " turn data publishing off";
+                    case NO_REPLY -> "The X4 did not say the card was erased";
+                };
+                if (result.publishingLeftOff()) {
+                    // Configure X4 reads the X4 before it writes, so it
+                    // finds publishing off and turns it on.
+                    showLogStatus(text + ". Data publishing may still be off:"
+                            + " click Configure X4 with Data on", ERROR_RED);
+                } else if (result.erase() == X4Connection.CardErase.ERASED) {
+                    showLogStatus(text, STATUS_GREY);
+                } else {
+                    showLogStatus(text, ERROR_RED);
                 }
             }
         }.execute();
@@ -720,7 +779,7 @@ public class X4DataPanel extends JPanel {
             return;
         }
         X4Connection conn = connection;
-        if (conn == null || cardBusy) {
+        if (conn == null || cardBusy || configuring) {
             return;
         }
 

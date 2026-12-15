@@ -246,7 +246,8 @@ public class Harness {
     }
     /* CARD=1: Get from Card, Erase Card (cancel, then OK), Get from Card
        again. CARD=cancel: cancel a download part way. */
-    static void card(Object dp, String out, String tag, String mode) throws Exception {
+    static void card(Object dp, Object cp, String out, String tag, String mode) throws Exception {
+        JButton configure = (JButton) get(cp, "configureButton");
         JButton erase = (JButton) get(dp, "eraseCardButton");
         JLabel status = (JLabel) get(dp, "logStatusLabel");
         java.io.File file = new java.io.File(out, tag + "-card.txt");
@@ -270,9 +271,10 @@ public class Harness {
             System.out.println("HARNESS erase asks [" + pane.getMessage() + "]");
             SwingUtilities.invokeAndWait(() -> pane.setValue(answer));
             Thread.sleep(200);
+            System.out.println("HARNESS during erase: Configure X4 enabled=" + configure.isEnabled() + " status=[" + status.getText() + "]");
             waitFor(erase::isEnabled, 40000);
             Thread.sleep(200);
-            System.out.println("HARNESS erase answer=" + (answer == JOptionPane.OK_OPTION ? "OK" : "Cancel") + " status=[" + status.getText() + "]");
+            System.out.println("HARNESS erase answer=" + (answer == JOptionPane.OK_OPTION ? "OK" : "Cancel") + " status=[" + status.getText() + "] Configure X4 enabled=" + configure.isEnabled());
         }
         getFromCard(dp, new java.io.File(out, tag + "-card2.txt"), -1);
     }
@@ -392,7 +394,7 @@ public class Harness {
                         + " last J3 line=[" + lines[lines.length - 1] + "]");
             }
             if (System.getenv("LOG") != null) logging(dp, out, tag);
-            if (System.getenv("CARD") != null) card(dp, out, tag, System.getenv("CARD"));
+            if (System.getenv("CARD") != null) card(dp, cp, out, tag, System.getenv("CARD"));
             shot(frame.getContentPane(), out + "/" + tag + "-data.png");
             if (a.length > 3) {
                 // Send the device a command behind the app's back, as another

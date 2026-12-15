@@ -164,6 +164,17 @@ skipping streamed data lines.
     without them, delete those two lines from the file.
 - **The microSD card (#35, #36):** `X4Connection.eraseCard`,
   `cardDataSize`, `startCardData`; `CardDownload` saves the stream.
+  - A real X4 refuses `/ERD` while it is publishing (QA, 2026-12-02).
+    `eraseCard` tries first; on the plugin's "refused" answer it sends
+    `toggleDataPublishing=0`, erases again, then always sends
+    `toggleDataPublishing=1` and reads it back. If the X4 doesn't confirm
+    it is back on, the Data screen says so in red. The sequence is the
+    app's, built from three lexicon messages; the plugin only reports the
+    refusal.
+  - While the card is being erased or downloaded, Configure X4 and
+    Restore Data Defaults are disabled, and the card buttons are
+    disabled while those two write (`setCardBusyListener`,
+    `setWritingListener`, wired in `TabContentPanel`).
   - The plugin interface has no call that returns a stream, and log.dat
     can be megabytes (about 11 kB/s at 115200 baud), so the plugin only
     sends `/GET` and the app's J1 listener takes the bytes, counting them
@@ -291,7 +302,7 @@ XQ2.
 | 32 Ignore header | Done as a precaution: a real X4 sends no header on J1 (captured 2026-11-12). |
 | 33 J1 terminal | Done (ASCII, 2000-line history, follows only at the bottom). |
 | 34 J3 terminal | Done: `J3Connection` has its own reader thread feeding the J3 terminal. Tested on the fake X4 only (no J3 cable). |
-| 35 Erase Card | Done: asks first, sends `/ERD`, then shows "Card erased" or "Card not detected". Fake X4 only. |
+| 35 Erase Card | Done: asks first, sends `/ERD` (pausing data publishing if the X4 refuses for it), then shows "Card erased" or "Card not detected". The pause has run on the fake X4 only. |
 | 36 Get from Card + progress | Done: `/GET?` for the size, a save dialog, then `/GET`; the bytes are saved as they arrive, with a progress bar and Cancel. Fake X4 only; see "The microSD card". |
 | 37 Start/Stop Logging | Done. Records J1 byte for byte (`DataLog`); the save dialog opens in `<install dir>/Data` with a timestamped `.txt` name. Stops on disconnect. |
 | 38 Mark | Done. `Mark: <text>\r\n` on a line of its own: a mark made mid-line waits for that line's end. Enter in the field also marks. |
@@ -384,7 +395,9 @@ I checked the layout against XS on Windows; it looks good.
       `FILES=1` and `RESTORE=1` cover #22, #24 and #25; `CAL=<file>` loads
       a calibration file; `CARD=1` and `CARD=cancel` cover #35 and #36.
       The fake's card grows as it publishes, and `--card-stall` cuts a
-      download short.
+      download short. `--tdp off` erases without the pause;
+      `--tdp-stuck-off` shows what is said when publishing won't come
+      back on.
 
     - `tools/CaptureXQ2.java`: records how a real XQ2 answers (replies,
       timing, both memory dumps) into an `xq2-capture-...` folder. The XQ2

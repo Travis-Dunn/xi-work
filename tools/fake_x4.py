@@ -281,6 +281,8 @@ class FakeX4:
             value = value.upper()
             if value not in ("ON", "OFF"):
                 return
+            if value == "ON" and self.args.tdp_stuck_off:
+                return
         elif key == "CJ3" and value not in BAUDS:
             return
         elif key in ("EJ4", "EJ5"):
@@ -362,6 +364,9 @@ def main():
                         "--set CJ4=4,0x28,0 --set DPF=5 (repeatable)")
     p.add_argument("--delay", type=int, default=0, metavar="MS",
                    help="wait this long before each reply")
+    p.add_argument("--tdp-stuck-off", action="store_true",
+                   help="ignore /TDP=ON, to try what the app says when "
+                        "data publishing won't come back on")
     p.add_argument("--slash", action="store_true",
                    help="start replies with '/'")
     p.add_argument("--silent", action="store_true",

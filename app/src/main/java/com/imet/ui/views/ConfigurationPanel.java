@@ -138,6 +138,15 @@ public class ConfigurationPanel extends JPanel {
      */
     private Consumer<X4Settings> settingsListener;
 
+    /** Told when a write to the X4 starts and when it is over; may be null. */
+    private Consumer<Boolean> writingListener;
+
+    /** True while Configure X4 or Restore Data Defaults is writing. */
+    private boolean writing;
+
+    /** True while the Data screen is erasing or downloading the card. */
+    private boolean cardBusy;
+
     // ── Status label ─────────────────────────────────────────────────────────
 
     /**
@@ -214,8 +223,8 @@ public class ConfigurationPanel extends JPanel {
      */
     public void setConnection(X4Connection conn) {
         this.connection = conn;
-        configureButton.setEnabled(conn != null);
-        restoreButton.setEnabled(conn != null);
+        // A write still running belongs to the old connection.
+        setWriting(false);
         X4Settings settings = (conn != null) ? conn.getSettings() : null;
         if (settings != null) {
             applySettings(settings);
@@ -231,6 +240,46 @@ public class ConfigurationPanel extends JPanel {
      */
     public void setSettingsListener(Consumer<X4Settings> listener) {
         this.settingsListener = listener;
+    }
+
+    /**
+     * @param listener called on the EDT with true when Configure X4 or
+     *                 Restore Data Defaults starts writing to the X4, and
+     *                 false when it is over
+     */
+    public void setWritingListener(Consumer<Boolean> listener) {
+        this.writingListener = listener;
+    }
+
+    /**
+     * Called on the EDT when the Data screen starts or stops erasing or
+     * downloading the card. Configure X4 and Restore Data Defaults are
+     * disabled meanwhile: during a download the X4 takes no settings
+     * (QA, 2026-12-02), and an erase turns data publishing off and on.
+     */
+    public void setCardBusy(boolean cardBusy) {
+        this.cardBusy = cardBusy;
+        updateWriteButtons();
+    }
+
+    private void setWriting(boolean writing) {
+        boolean changed = this.writing != writing;
+        this.writing = writing;
+        updateWriteButtons();
+        if (changed && writingListener != null) {
+            writingListener.accept(writing);
+        }
+    }
+
+    /** Enables Configure X4 and Restore Data Defaults for what is going on. */
+    private void updateWriteButtons() {
+        boolean free = connection != null && !writing && !cardBusy;
+        configureButton.setEnabled(free);
+        restoreButton.setEnabled(free);
+        String why = (connection != null && cardBusy)
+                ? "Wait for the card to finish (see the Data screen)" : null;
+        configureButton.setToolTipText(why);
+        restoreButton.setToolTipText(why);
     }
 
     // ────────────────────────────────────────────────────────────────────────
@@ -386,8 +435,10 @@ public class ConfigurationPanel extends JPanel {
      */
     private void writeToDevice(X4Connection conn, X4Settings wanted,
                                String busyText, boolean restoring) {
-        configureButton.setEnabled(false);
-        restoreButton.setEnabled(false);
+        if (writing || cardBusy) {
+            return;
+        }
+        setWriting(true);
         statusLabel.setText(busyText);
         statusLabel.setForeground(BUTTON_COLOR);
 
@@ -403,8 +454,7 @@ public class ConfigurationPanel extends JPanel {
                 if (connection != conn) {
                     return;
                 }
-                configureButton.setEnabled(true);
-                restoreButton.setEnabled(true);
+                setWriting(false);
 
                 List<String> refused;
                 try {

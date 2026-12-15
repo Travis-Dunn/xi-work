@@ -144,6 +144,9 @@ public class TabContentPanel extends JPanel {
                     data.settingsChanged(settings);
                     hardwarePanel.settingsChanged(settings);
                 });
+                // Only one of the two screens works the X4 at a time.
+                configuration.setWritingListener(data::setConfiguring);
+                data.setCardBusyListener(configuration::setCardBusy);
                 configuration.setConnection(hardwarePanel.getJ1Connection());
                 data.setConnection(hardwarePanel.getJ1Connection());
                 data.setJ3Connection(hardwarePanel.getJ3Connection());
