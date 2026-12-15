@@ -9,6 +9,7 @@ import com.imet.device.XQ2Packet;
 import com.imet.device.XQ2Settings;
 import com.imet.graph.DataFeed;
 import com.imet.graph.DataFeeds;
+import com.imet.ui.NumberInput;
 
 import javax.swing.*;
 import java.awt.*;
@@ -675,22 +676,21 @@ public class XQ2DataPanel extends JPanel {
             intervalSpinner.commitEdit();
             interval = ((Number) intervalSpinner.getValue()).intValue();
         } catch (java.text.ParseException e) {
-            markError(intervalSpinner, errors,
-                    "Seconds Between Data Points must be a whole number from 1 to 9999.");
+            markError(intervalSpinner, errors, INTERVAL_RULE);
         }
         try {
             humidityOffsetSpinner.commitEdit();
             offset = ((Number) humidityOffsetSpinner.getValue()).doubleValue();
         } catch (java.text.ParseException e) {
-            markError(humidityOffsetSpinner, errors,
-                    "Humidity Offset must be a number from -99.9 to 99.9.");
+            markError(humidityOffsetSpinner, errors, OFFSET_RULE);
         }
         List<String> coefficients = new ArrayList<>();
         for (int i = 0; i < coefficientFields.length; i++) {
             String text = coefficientFields[i].getText().trim();
             boolean number;
             try {
-                number = !text.isEmpty() && Double.isFinite(Double.parseDouble(text));
+                new java.math.BigDecimal(text);
+                number = true;
             } catch (NumberFormatException e) {
                 number = false;
             }
@@ -1073,6 +1073,11 @@ public class XQ2DataPanel extends JPanel {
     //  Layout
     // ────────────────────────────────────────────────────────────────────────
 
+    private static final String INTERVAL_RULE =
+            "Seconds Between Data Points must be a whole number from 1 to 9999.";
+    private static final String OFFSET_RULE =
+            "Humidity Offset must be a number from -99.9 to 99.9, to one decimal place.";
+
     /** Serial number, data interval, logging mode, humidity offset, data stream. */
     private JPanel createSettingsRow() {
         JPanel row = createRow();
@@ -1082,7 +1087,7 @@ public class XQ2DataPanel extends JPanel {
 
         // Whole seconds only (#51); the XQ2 reports four digits.
         intervalSpinner = new JSpinner(new SpinnerNumberModel(1, 1, 9999, 1));
-        intervalSpinner.setEditor(new JSpinner.NumberEditor(intervalSpinner, "0"));
+        NumberInput.restrict(intervalSpinner, 0, INTERVAL_RULE);
         intervalSpinner.setPreferredSize(new Dimension(80, 28));
         row.add(createColumn("Seconds Between Data Points", intervalSpinner));
 
@@ -1092,7 +1097,7 @@ public class XQ2DataPanel extends JPanel {
 
         // The XQ2 takes -999 to 999 tenths of a percent.
         humidityOffsetSpinner = new JSpinner(new SpinnerNumberModel(0.0, -99.9, 99.9, 0.1));
-        humidityOffsetSpinner.setEditor(new JSpinner.NumberEditor(humidityOffsetSpinner, "0.0"));
+        NumberInput.restrict(humidityOffsetSpinner, 1, OFFSET_RULE);
         humidityOffsetSpinner.setPreferredSize(new Dimension(80, 28));
         row.add(createColumn("Humidity Offset (%)", humidityOffsetSpinner));
 

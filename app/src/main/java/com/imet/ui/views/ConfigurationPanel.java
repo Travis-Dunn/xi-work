@@ -4,6 +4,7 @@ import com.imet.device.ThermistorCalibration;
 import com.imet.device.X4Connection;
 import com.imet.device.X4Settings;
 import com.imet.device.X4SettingsFile;
+import com.imet.ui.NumberInput;
 
 import javax.swing.*;
 import java.awt.*;
@@ -752,8 +753,8 @@ public class ConfigurationPanel extends JPanel {
                     "X4 Serial Number must be 1 to 12 letters and digits.");
         }
 
-        String dpf = spinnerNumber(dpfSpinner, "Data Publishing Freq.", errors);
-        String cpb = spinnerNumber(cpbSpinner, "Pressure Bias", errors);
+        String dpf = spinnerNumber(dpfSpinner, DPF_RULE, errors);
+        String cpb = spinnerNumber(cpbSpinner, CPB_RULE, errors);
         String cj3 = (String) j3BaudCombo.getSelectedItem();
 
         Map<Integer, X4Settings.Port> ports = new LinkedHashMap<>();
@@ -803,11 +804,11 @@ public class ConfigurationPanel extends JPanel {
      * Returns a spinner's value as the X4 takes it: plain decimal, seven
      * significant digits at most (§3.3.6, §3.3.8).
      */
-    private String spinnerNumber(JSpinner spinner, String name, List<String> errors) {
+    private String spinnerNumber(JSpinner spinner, String rule, List<String> errors) {
         try {
             spinner.commitEdit(); // pick up a value typed but not yet entered
         } catch (java.text.ParseException e) {
-            markError(spinner, errors, name + " must be a number in range.");
+            markError(spinner, errors, rule);
             return "";
         }
         double value = ((Number) spinner.getValue()).doubleValue();
@@ -816,11 +817,9 @@ public class ConfigurationPanel extends JPanel {
     }
 
     private static boolean isNumber(String text) {
-        if (text.isEmpty()) {
-            return false;
-        }
         try {
-            return Double.isFinite(Double.parseDouble(text));
+            new BigDecimal(text);
+            return true;
         } catch (NumberFormatException e) {
             return false;
         }
@@ -932,13 +931,13 @@ public class ConfigurationPanel extends JPanel {
         // manual (§3.3.6) says "between 0 and 10", and a real X4 refuses 10
         // itself with DPF=ERR (QA, 2026-12-02).
         dpfSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, DPF_MAX, 0.5));
-        showAllDigits(dpfSpinner);
+        NumberInput.restrict(dpfSpinner, SPINNER_DECIMALS, DPF_RULE);
         gbc.gridx = 2;
         row.add(createFieldColumn("Data Publishing Freq.", dpfSpinner), gbc);
 
         // Pressure Bias — double model, ±99999.99 (spec §3.3.8).
         cpbSpinner = new JSpinner(new SpinnerNumberModel(0.0, -99999.99, 99999.99, 0.01));
-        showAllDigits(cpbSpinner);
+        NumberInput.restrict(cpbSpinner, SPINNER_DECIMALS, CPB_RULE);
         gbc.gridx = 3;
         row.add(createFieldColumn("Pressure Bias", cpbSpinner), gbc);
 
@@ -1130,14 +1129,16 @@ public class ConfigurationPanel extends JPanel {
     }
 
     /**
-     * Makes a spinner show up to seven decimals, with no thousands
-     * separator.  By default a spinner rounds what it shows to three
-     * decimals, and then takes that rounded text as its value, which would
-     * turn a pressure bias of 28.0389 into 28.039.
+     * Decimal places the spinners show and take.  By default a spinner
+     * rounds what it shows to three, and then takes that rounded text as
+     * its value, which would turn a pressure bias of 28.0389 into 28.039.
      */
-    private static void showAllDigits(JSpinner spinner) {
-        spinner.setEditor(new JSpinner.NumberEditor(spinner, "0.#######"));
-    }
+    private static final int SPINNER_DECIMALS = 7;
+
+    private static final String DPF_RULE =
+            "Data Publishing Freq. must be a number from 0 to 9.99.";
+    private static final String CPB_RULE =
+            "Pressure Bias must be a number from -99999.99 to 99999.99.";
 
     // ────────────────────────────────────────────────────────────────────────
     //  Helpers
