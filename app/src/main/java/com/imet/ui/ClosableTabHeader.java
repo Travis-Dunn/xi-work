@@ -38,6 +38,9 @@ public class ClosableTabHeader extends JPanel {
                     if (tabbedPane.getComponentAt(index) instanceof TabContentPanel tab) {
                         tab.close();
                     }
+                    if (tabbedPane.getComponentAt(index) instanceof com.imet.graph.GraphPanel graph) {
+                        graph.close();
+                    }
                     tabbedPane.removeTabAt(index);
                     tabbedPane.putClientProperty("suppressNewTab", Boolean.FALSE);
                 }

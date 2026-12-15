@@ -47,6 +47,21 @@ class SerialPortTransport implements PluginTransport {
         this.label = label;
     }
 
+    /** Told why, when a write doesn't go out; may be null. */
+    private volatile java.util.function.Consumer<String> writeFailureListener;
+
+    /** Sets who is told when a write fails. Called on the writing thread. */
+    void setWriteFailureListener(java.util.function.Consumer<String> listener) {
+        this.writeFailureListener = listener;
+    }
+
+    private void writeFailed(String why) {
+        java.util.function.Consumer<String> listener = writeFailureListener;
+        if (listener != null) {
+            listener.accept(why);
+        }
+    }
+
     /** Sets who is told of each write. Called on the writing thread. */
     void setWriteListener(java.util.function.Consumer<byte[]> listener) {
         this.writeListener = listener;
@@ -81,13 +96,20 @@ class SerialPortTransport implements PluginTransport {
     public int write(byte[] data) throws IOException {
         try {
             Console.log(label + " plugin TX " + Console.escape(data));
-            port.writeBytes(data);
+            // jSSC returns false, rather than throwing, when the port
+            // doesn't take the bytes: its cable has been pulled out.
+            if (!port.writeBytes(data)) {
+                Console.log(label + " plugin TX failed");
+                writeFailed("a write failed");
+                throw new IOException("Serial error: write failed.");
+            }
             java.util.function.Consumer<byte[]> listener = writeListener;
             if (listener != null) {
                 listener.accept(data);
             }
             return data.length;
         } catch (SerialPortException e) {
+            writeFailed("a write failed: " + e.getExceptionType());
             throw new IOException("Serial error: " + e.getExceptionType(), e);
         }
     }

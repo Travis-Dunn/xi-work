@@ -20,7 +20,7 @@ public class TwoTabs {
         Object hw = hw(tab);
         SwingUtilities.invokeAndWait(() -> { try {
             ButtonGroup g = (ButtonGroup) Harness.get(hw, "productGroup");
-            for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("IMet-X4")) b.doClick();
+            for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("iMet-X4")) b.doClick();
             @SuppressWarnings("unchecked") JComboBox<String> combo = (JComboBox<String>) Harness.get(hw, "j1ComPortCombo");
             combo.addItem(port); combo.setSelectedItem(port);
             Harness.call(hw, "onJ1Connect");

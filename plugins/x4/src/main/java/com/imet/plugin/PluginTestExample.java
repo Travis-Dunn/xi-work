@@ -28,6 +28,14 @@ public class PluginTestExample implements PluginTest {
        generous. */
     private static final long ERASE_TIMEOUT_MS = 30000;
 
+    /* What the X4 says instead of erasing while data publishing is on
+       (real X4, 2026-12-02; the manual doesn't mention it):
+         Erasing Data...
+         Data publishing must be turned OFF before card can be erased...
+       Matched on its start only, in case the ending differs. */
+    private static final String ERASE_REFUSED_PUBLISHING =
+            "Data publishing must be turned OFF";
+
     /* Sensor IDs used with /CJ4-/CJ9 (manual 4.3). */
     private static final int SENSOR_NONE = 0;
     private static final int SENSOR_TEMPERATURE = 3;
@@ -109,8 +117,9 @@ public class PluginTestExample implements PluginTest {
        resetBoardData (/CBD=0,0), which takes no value.
 
        The card commands take no value either:
-         eraseSDCardData  sends /ERD and waits for the X4 to finish. Use
-                          the query of the same name to learn how it went.
+         eraseSDCardData  sends /ERD and waits for the X4's answer. Use
+                          the query of the same name to learn how it
+                          went: the X4 refuses while it is publishing.
          getSDCardData    sends /GET and returns at once. The card's
                           log.dat then arrives on the port, in place of
                           data lines, for the app to read: it can be far
@@ -246,7 +255,9 @@ public class PluginTestExample implements PluginTest {
 
     /* Sends /ERD, which empties log.dat on the microSD card, and waits
        for the X4's answer (manual 3.3.11). Returns "1" for "Complete",
-       "0" for "Card not detected", or null if neither arrives in time. */
+       "0" for "Card not detected", "2" if the X4 refused because data
+       publishing is on (nothing is erased), or null if none of those
+       arrives in time. */
     private String eraseCard() {
         if (!isConnected()) {
             log("[eraseSDCardData] needs a J1 connection");
@@ -256,8 +267,15 @@ public class PluginTestExample implements PluginTest {
             transport.flush();
             transport.write("/ERD\r\n".getBytes(StandardCharsets.US_ASCII));
             String line = readLineWithPrefix(ERASE_TIMEOUT_MS,
-                    "Complete", "Card not detected");
-            return (line == null) ? null : line.startsWith("Complete") ? "1" : "0";
+                    "Complete", "Card not detected", ERASE_REFUSED_PUBLISHING);
+            if (line == null) {
+                return null;
+            }
+            if (line.startsWith(ERASE_REFUSED_PUBLISHING)) {
+                log("[eraseSDCardData] refused: data publishing is on");
+                return "2";
+            }
+            return line.startsWith("Complete") ? "1" : "0";
         } catch (IOException e) {
             log("[eraseSDCardData] failed: " + e.getMessage());
             return null;

@@ -7,6 +7,8 @@ import com.imet.device.XQ2Connection;
 import com.imet.device.XQ2MemoryDownload;
 import com.imet.device.XQ2Packet;
 import com.imet.device.XQ2Settings;
+import com.imet.graph.DataFeed;
+import com.imet.graph.DataFeeds;
 
 import javax.swing.*;
 import java.awt.*;
@@ -102,6 +104,59 @@ public class XQ2DataPanel extends JPanel {
 
     /** Bytes of the line being received; complete lines are data points. */
     private final StringBuilder lineBuffer = new StringBuilder();
+
+    /**
+     * Shows what the XQ2 sends, as text, read-only: its data lines and
+     * its replies to commands. The memory's packets are left out while
+     * Get From Memory runs: they are binary. Not in the SoW.
+     */
+    private TerminalPane terminal;
+
+    /** The terminal and its heading, shown with manufacturing features on. */
+    private JPanel terminalSection;
+
+    /** The terminal's height: about ten lines. */
+    private static final int TERMINAL_HEIGHT = 180;
+
+    /** The live data, for the Graph tab; null while no XQ2 is connected. */
+    private DataFeed feed;
+
+    /** What the XQ2 was called when {@link #feed} was made. */
+    private String feedDevice;
+
+    /** The live data's values, in the order {@link #show} lists them, in #54's units. */
+    private static final List<DataFeed.Channel> FEED_CHANNELS = List.of(
+            new DataFeed.Channel("pressure", "Pressure", "mB"),
+            new DataFeed.Channel("temperature", "Air Temp", "\u00B0C"),
+            new DataFeed.Channel("humidity", "Rel Hum", "%"),
+            new DataFeed.Channel("humidityTemperature", "Hum Temp", "\u00B0C"),
+            new DataFeed.Channel("latitude", "Latitude", "\u00B0"),
+            new DataFeed.Channel("longitude", "Longitude", "\u00B0"),
+            new DataFeed.Channel("altitude", "Altitude ASL", "m"),
+            new DataFeed.Channel("satellites", "Satellites", ""));
+
+    /** Offers the Graph tab this XQ2's live data, or withdraws it once disconnected. */
+    private void updateFeed() {
+        XQ2Connection conn = connection;
+        String device = null;
+        if (conn != null) {
+            String serial = serialDisplay.getText().trim();
+            device = "XQ2 " + (!serial.isEmpty() ? serial
+                    : conn.getPortName() != null ? conn.getPortName() : "");
+        }
+        if (feed != null && device != null && device.equals(feedDevice)) {
+            return; // as it was
+        }
+        if (feed != null) {
+            DataFeeds.remove(feed);
+            feed = null;
+        }
+        feedDevice = device;
+        if (device != null) {
+            feed = new DataFeed(DataFeeds.freeName(device), FEED_CHANNELS);
+            DataFeeds.add(feed);
+        }
+    }
 
     /** When the last data line arrived, in {@link System#nanoTime} terms; 0 if none. */
     private long lastDataNs;
@@ -200,6 +255,22 @@ public class XQ2DataPanel extends JPanel {
         card.add(createSectionLabel("Memory"));
         card.add(createMemoryRow());
 
+        // Not in the SoW: everything the XQ2 sends, as on the X4's Data
+        // screen. A manufacturing feature, so hidden until those are on.
+        terminal = new TerminalPane();
+        terminal.setAlignmentX(Component.LEFT_ALIGNMENT);
+        terminal.setPreferredSize(new Dimension(100, TERMINAL_HEIGHT));
+        terminal.setMaximumSize(new Dimension(Integer.MAX_VALUE, TERMINAL_HEIGHT));
+        terminalSection = new JPanel();
+        terminalSection.setLayout(new BoxLayout(terminalSection, BoxLayout.Y_AXIS));
+        terminalSection.setBackground(CARD_BG);
+        terminalSection.setAlignmentX(Component.LEFT_ALIGNMENT);
+        terminalSection.add(Box.createVerticalStrut(18));
+        terminalSection.add(createSectionLabel("Terminal"));
+        terminalSection.add(terminal);
+        terminalSection.setVisible(false);
+        card.add(terminalSection);
+
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setBackground(BACKGROUND);
         wrapper.add(card, BorderLayout.NORTH);
@@ -242,6 +313,7 @@ public class XQ2DataPanel extends JPanel {
             memoryUsageField.setText("");
             packetCountField.setText("");
             showStatus("Not connected", STATUS_GREY);
+            updateFeed();
             return;
         }
 
@@ -250,6 +322,7 @@ public class XQ2DataPanel extends JPanel {
         if (settings != null) {
             applySettings(settings);
         }
+        updateFeed();
         refreshMemory();
         memoryTimer.start();
     }
@@ -263,6 +336,7 @@ public class XQ2DataPanel extends JPanel {
             String serial = plainInteger(settings.serialNumber());
             serialField.setText(serial);
             serialDisplay.setText(serial);
+            updateFeed(); // it is named by its serial number
         }
         if (settings.dataRate() != null) {
             try {
@@ -313,6 +387,8 @@ public class XQ2DataPanel extends JPanel {
         if (connection == null) {
             return; // bytes that were on their way when it disconnected
         }
+        // Whether or not it is on show, so that it has a history when it is.
+        terminal.append(data);
         for (byte b : data) {
             if (b == '\n') {
                 XQ2Packet packet = XQ2Packet.parseLine(lineBuffer.toString());
@@ -338,6 +414,14 @@ public class XQ2DataPanel extends JPanel {
                 dataFields[i].setText(values[i]);
                 dataFields[i].setCaretPosition(0);
             }
+        }
+        // The same values, as numbers, for the Graph tab.
+        if (feed != null) {
+            double[] numbers = new double[values.length];
+            for (int i = 0; i < numbers.length; i++) {
+                numbers[i] = DataFeed.number(values[i]);
+            }
+            feed.publish(System.currentTimeMillis(), numbers);
         }
         // The XQ2 can't be asked whether it is streaming; a data line
         // arriving is how the screen knows it is.
@@ -436,7 +520,7 @@ public class XQ2DataPanel extends JPanel {
             coefficientFields[i].setText(calibration.coefficients().get(i));
             coefficientFields[i].setCaretPosition(0);
         }
-        showStatus("Loaded " + name + ". Not yet written to the XQ2.", STATUS_GREY);
+        showStatus("Loaded " + name + ". Click Configure XQ2 to apply.", STATUS_GREY);
     }
 
     // ────────────────────────────────────────────────────────────────────────
@@ -514,7 +598,7 @@ public class XQ2DataPanel extends JPanel {
                     streamToggle.setSelected(streamWanted);
                 } else {
                     // What was entered stays, to be corrected or sent again.
-                    showStatus("The XQ2 does not have these as set here: "
+                    showStatus("The XQ2 did not accept: "
                             + String.join(", ", refused), ERROR_RED);
                 }
                 refreshMemory();
@@ -685,7 +769,7 @@ public class XQ2DataPanel extends JPanel {
                 }
                 if (packets < 0) {
                     setBusy(false);
-                    showStatus("The XQ2 did not say how much is in its memory", ERROR_RED);
+                    showStatus("The XQ2 did not report its packet count", ERROR_RED);
                 } else if (packets == 0) {
                     setBusy(false);
                     showStatus("The memory is empty", STATUS_GREY);
@@ -824,13 +908,13 @@ public class XQ2DataPanel extends JPanel {
         try {
             current.close();
             if (current.state() == XQ2MemoryDownload.State.NOTHING_RECEIVED) {
-                showStatus("The XQ2 did not send its memory", ERROR_RED);
+                showStatus("The XQ2 sent no memory data", ERROR_RED);
             } else if (downloadCancelled) {
-                showStatus("Cancelled. The first " + packets + " packets are in " + name,
+                showStatus("Cancelled. " + packets + " packets saved to " + name,
                         STATUS_GREY);
             } else if (packets < current.expected() || current.leftoverBytes() != 0) {
-                showStatus("The XQ2 stopped at " + packets + " of " + current.expected()
-                        + " packets. What arrived is in " + name, ERROR_RED);
+                showStatus("Download stopped at " + packets + " of " + current.expected()
+                    + " packets. Partial data saved to " + name, ERROR_RED);
             } else {
                 showStatus("Saved " + packets + " packets to " + name, STATUS_GREY);
             }
@@ -877,8 +961,8 @@ public class XQ2DataPanel extends JPanel {
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
-                "Erase Memory irreversibly deletes the data stored on the XQ2.\n"
-                        + "It takes about a minute, during which the XQ2 sends no data.",
+                "Erase Memory permanently deletes the data stored on the XQ2.\n"
+                + "The erase takes about a minute; the XQ2 sends no data during it.",
                 "Erase Memory", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.OK_OPTION || connection != conn || busy) {
             return;
@@ -909,7 +993,7 @@ public class XQ2DataPanel extends JPanel {
                         && Long.parseLong(packets.trim()) < 30) {
                     showStatus("Memory erased", STATUS_GREY);
                 } else {
-                    showStatus("The XQ2 did not say the memory was erased", ERROR_RED);
+                    showStatus("The XQ2 did not confirm the erase", ERROR_RED);
                 }
                 refreshMemory();
             }
@@ -917,11 +1001,13 @@ public class XQ2DataPanel extends JPanel {
     }
 
     /**
-     * Shows or hides what isn't in the SoW (Erase Memory), which goes with
-     * the manufacturing features.
+     * Shows or hides what isn't in the SoW (Erase Memory and the
+     * terminal), which goes with the manufacturing features.
      */
     public void setManufacturingEnabled(boolean enabled) {
         eraseButton.setVisible(enabled);
+        terminalSection.setVisible(enabled);
+        revalidate();
     }
 
     private void showStatus(String text, Color color) {

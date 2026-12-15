@@ -8,6 +8,8 @@ import com.imet.device.J3Connection;
 import com.imet.device.X4Connection;
 import com.imet.device.X4DataFormat;
 import com.imet.device.X4Settings;
+import com.imet.graph.DataFeed;
+import com.imet.graph.DataFeeds;
 
 import javax.swing.*;
 import java.awt.*;
@@ -160,6 +162,15 @@ public class X4DataPanel extends JPanel {
     /** True while the X4 is being asked to erase, or for the card's size. */
     private boolean cardBusy;
 
+    /** True while the Configuration screen is writing to the X4. */
+    private boolean configuring;
+
+    /** Told when the card starts or stops keeping the X4 busy; may be null. */
+    private Consumer<Boolean> cardBusyListener;
+
+    /** What {@link #cardBusyListener} was last told. */
+    private boolean cardBusyTold;
+
     /** Toggles between "Start Logging" and "Stop Logging" (#37). */
     private JButton logButton;
 
@@ -234,6 +245,21 @@ public class X4DataPanel extends JPanel {
 
     /** J1 bytes since the last line ending. */
     private final StringBuilder lineBuffer = new StringBuilder();
+
+    /**
+     * The numbers on this screen, for the Graph tab; null while the X4
+     * isn't connected or its data can't be read.
+     */
+    private DataFeed feed;
+
+    /** What the X4 was called when {@link #feed} was made. */
+    private String feedDevice;
+
+    /** Where each of the feed's channels is in a data line: {port, column}, port 0 for the board. */
+    private int[][] feedColumns = new int[0][];
+
+    /** The first board column that is a measurement: after serial number, date and time. */
+    private static final int FIRST_BOARD_VALUE = 3;
 
     /** Lines in a row that were not data in the expected format. */
     private int unmatchedLines;
@@ -376,6 +402,7 @@ public class X4DataPanel extends JPanel {
             // Disconnected. The last values stay on screen, like the
             // terminal's history, but nothing new is parsed.
             format = null;
+            updateFeed(null);
             showStatus("Waiting for the X4's settings", STATUS_GREY);
             return;
         }
@@ -388,6 +415,60 @@ public class X4DataPanel extends JPanel {
 
         format = X4DataFormat.from(settings);
         showFormatStatus();
+        updateFeed(format.problem() == null ? settings : null);
+    }
+
+    /**
+     * Offers the Graph tab the numbers this screen shows for an X4 with
+     * these settings: the board's measurements, and those of each port's
+     * sensor. With {@code null}, withdraws them.
+     */
+    private void updateFeed(X4Settings settings) {
+        String device = null;
+        java.util.List<DataFeed.Channel> channels = new java.util.ArrayList<>();
+        java.util.List<int[]> columns = new java.util.ArrayList<>();
+        if (settings != null) {
+            String serial = settings.serialNumber();
+            X4Connection conn = connection;
+            device = "X4 " + ((serial != null && !serial.isBlank()) ? serial.trim()
+                    : (conn != null && conn.getPortName() != null) ? conn.getPortName() : "");
+            for (int i = FIRST_BOARD_VALUE; i < BOARD_LABELS.length; i++) {
+                channels.add(new DataFeed.Channel("board." + i, BOARD_LABELS[i][0],
+                        unit(BOARD_LABELS[i][1])));
+                columns.add(new int[] {0, i});
+            }
+            for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
+                X4Settings.Port setting = settings.port(port);
+                int sensor = (setting != null) ? setting.sensorId() : SENSOR_NONE;
+                String[][] labels = (sensor == SENSOR_TEMPERATURE) ? TEMPERATURE_LABELS
+                        : (sensor == SENSOR_HUMIDITY) ? HUMIDITY_LABELS : new String[0][];
+                // The temperature sensor's first column is its serial number.
+                for (int i = (sensor == SENSOR_TEMPERATURE) ? 1 : 0; i < labels.length; i++) {
+                    channels.add(new DataFeed.Channel("J" + port + "." + i,
+                            "J" + port + " " + labels[i][0], unit(labels[i][1])));
+                    columns.add(new int[] {port, i});
+                }
+            }
+        }
+        if (feed != null && device != null && device.equals(feedDevice)
+                && feed.channels().equals(channels)) {
+            return; // as it was
+        }
+        if (feed != null) {
+            DataFeeds.remove(feed);
+            feed = null;
+        }
+        feedDevice = device;
+        if (device != null) {
+            feedColumns = columns.toArray(new int[0][]);
+            feed = new DataFeed(DataFeeds.freeName(device), channels);
+            DataFeeds.add(feed);
+        }
+    }
+
+    /** "(°C)" as "°C"; a format hint such as "(YYYY-MM-DD)" is not a unit, but no such column is offered. */
+    private static String unit(String bracketed) {
+        return bracketed.replace("(", "").replace(")", "").trim();
     }
 
     /** Status for a format with no data trouble: its problem, warning, or nothing. */
@@ -441,10 +522,10 @@ public class X4DataPanel extends JPanel {
         if (line == null) {
             unmatchedLines++;
             if (unmatchedLines == UNMATCHED_LINES_BEFORE_ERROR) {
-                showStatus("Data doesn't match the X4's settings ("
-                        + format.countColumns(text) + " values on a line, "
+                showStatus("Data does not match the X4's settings ("
+                        + format.countColumns(text) + " values per line, "
                         + format.columnCount() + " expected). "
-                        + "Reconnect J1 to read the settings again.", ERROR_RED);
+                        + "Reconnect J1 to reread the settings.", ERROR_RED);
                 // The values on screen are no longer what the X4 is sending.
                 clearFields();
             }
@@ -467,6 +548,19 @@ public class X4DataPanel extends JPanel {
             for (int i = 0; i < fields.length; i++) {
                 setValue(fields[i], values != null && i < values.length ? values[i] : "");
             }
+        }
+
+        // The same line, as numbers, for the Graph tab.
+        if (feed != null) {
+            double[] numbers = new double[feedColumns.length];
+            for (int i = 0; i < numbers.length; i++) {
+                String[] values = (feedColumns[i][0] == 0) ? line.board()
+                        : line.ports().get(feedColumns[i][0]);
+                int column = feedColumns[i][1];
+                numbers[i] = DataFeed.number(
+                        values != null && column < values.length ? values[column] : null);
+            }
+            feed.publish(System.currentTimeMillis(), numbers);
         }
     }
 
@@ -653,14 +747,51 @@ public class X4DataPanel extends JPanel {
     /** Enables the card buttons for what is going on. */
     private void updateCardButtons() {
         boolean connected = connection != null;
-        eraseCardButton.setEnabled(connected && !cardBusy && download == null);
-        getFromCardButton.setEnabled(connected && !cardBusy);
+        boolean free = connected && !cardBusy && !configuring;
+        eraseCardButton.setEnabled(free && download == null);
+        getFromCardButton.setEnabled(free);
         getFromCardButton.setText(download != null ? "Cancel" : "Get from Card");
+        String why = (connected && configuring)
+                ? "Unavailable while the X4 is being configured" : null;
+        eraseCardButton.setToolTipText(why);
+        getFromCardButton.setToolTipText(why);
+
+        boolean busy = cardBusy || download != null;
+        if (busy != cardBusyTold) {
+            cardBusyTold = busy;
+            if (cardBusyListener != null) {
+                cardBusyListener.accept(busy);
+            }
+        }
+    }
+
+    /**
+     * @param listener called on the EDT with true when an erase or a
+     *                 download starts, and false when it is over. Nothing
+     *                 else should be sent to the X4 in between: it is
+     *                 either sending the card's data or part way through
+     *                 the commands an erase takes.
+     */
+    public void setCardBusyListener(Consumer<Boolean> listener) {
+        this.cardBusyListener = listener;
+    }
+
+    /**
+     * Called on the EDT when the Configuration screen starts or stops
+     * writing to the X4. The card buttons are disabled meanwhile: an
+     * erase turns data publishing off and on, which would get in the way
+     * of the settings being written and read back.
+     */
+    public void setConfiguring(boolean configuring) {
+        this.configuring = configuring;
+        updateCardButtons();
     }
 
     /**
      * Erase Card (#35): asks first, since it can't be undone, then has
-     * the X4 erase its card's log and says how that went.
+     * the X4 erase its card's log and says how that went. The X4 only
+     * erases while it isn't publishing data, so the connection turns
+     * publishing off for the erase and back on afterwards.
      */
     private void onEraseCard() {
         X4Connection conn = connection;
@@ -668,10 +799,12 @@ public class X4DataPanel extends JPanel {
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
-                "Erase Card irreversibly deletes the data on the X4's microSD card.",
+                "Erase Card permanently deletes the data on the X4's microSD card.\n"
+                        + "Data publishing, if on, is paused briefly during the erase.",
                 "Erase Card", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE);
-        if (answer != JOptionPane.OK_OPTION || connection != conn || cardBusy) {
+        if (answer != JOptionPane.OK_OPTION || connection != conn || cardBusy
+                || configuring) {
             return;
         }
 
@@ -679,9 +812,9 @@ public class X4DataPanel extends JPanel {
         updateCardButtons();
         showLogStatus("Erasing the card\u2026", BUTTON_COLOR);
 
-        new SwingWorker<X4Connection.CardErase, Void>() {
+        new SwingWorker<X4Connection.CardEraseResult, Void>() {
             @Override
-            protected X4Connection.CardErase doInBackground() {
+            protected X4Connection.CardEraseResult doInBackground() {
                 return conn.eraseCard();
             }
 
@@ -692,18 +825,29 @@ public class X4DataPanel extends JPanel {
                 }
                 cardBusy = false;
                 updateCardButtons();
-                X4Connection.CardErase result;
+                X4Connection.CardEraseResult result;
                 try {
                     result = get();
                 } catch (Exception e) {
                     showLogStatus("Erasing the card failed: " + e, ERROR_RED);
                     return;
                 }
-                switch (result) {
-                    case ERASED -> showLogStatus("Card erased", STATUS_GREY);
-                    case NO_CARD -> showLogStatus("Card not detected", ERROR_RED);
-                    default -> showLogStatus(
-                            "The X4 did not say the card was erased", ERROR_RED);
+                String text = switch (result.erase()) {
+                    case ERASED -> "Card erased";
+                    case NO_CARD -> "Card not detected";
+                    case PUBLISHING_ON -> "Card not erased: data publishing could not"
+                            + " be turned off";
+                    case NO_REPLY -> "The X4 did not confirm the erase";
+                };
+                if (result.publishingLeftOff()) {
+                    // Configure X4 reads the X4 before it writes, so it
+                    // finds publishing off and turns it on.
+                    showLogStatus(text + ". Data publishing may be off:"
+                            + " set Data on and click Configure X4", ERROR_RED);
+                } else if (result.erase() == X4Connection.CardErase.ERASED) {
+                    showLogStatus(text, STATUS_GREY);
+                } else {
+                    showLogStatus(text, ERROR_RED);
                 }
             }
         }.execute();
@@ -720,7 +864,7 @@ public class X4DataPanel extends JPanel {
             return;
         }
         X4Connection conn = connection;
-        if (conn == null || cardBusy) {
+        if (conn == null || cardBusy || configuring) {
             return;
         }
 
@@ -748,11 +892,11 @@ public class X4DataPanel extends JPanel {
                     size = null;
                 }
                 if (size == null) {
-                    showLogStatus("The X4 did not say what is on the card", ERROR_RED);
+                    showLogStatus("The X4 did not report the card's data size", ERROR_RED);
                 } else if (size < 0) {
                     showLogStatus("Card not detected", ERROR_RED);
                 } else if (size == 0) {
-                    showLogStatus("There is no data on the card", STATUS_GREY);
+                    showLogStatus("The card is empty", STATUS_GREY);
                 } else {
                     showLogStatus("", STATUS_GREY);
                     Path file = chooseSaveFile("Get from Card", "X4_card_"
@@ -781,7 +925,7 @@ public class X4DataPanel extends JPanel {
         cardProgress.setString("0%");
         cardProgress.setVisible(true);
         updateCardButtons();
-        showLogStatus("Getting " + bytes(size) + " from the card into "
+        showLogStatus("Downloading " + bytes(size) + " to "
                 + file.getFileName(), STATUS_GREY);
         logStatusLabel.setToolTipText(file.toString());
         downloadTimer.start();
@@ -840,15 +984,15 @@ public class X4DataPanel extends JPanel {
         }
         switch (end) {
             case COMPLETE -> {
-                showLogStatus("Saved the card's data to " + name
+                showLogStatus("Card data saved to " + name
                         + " (" + bytes(received) + ")", STATUS_GREY);
                 logStatusLabel.setToolTipText(current.file().toString());
             }
-            case CANCELLED -> showLogStatus("Cancelled. What arrived is in " + name
-                    + ". The X4 goes on sending until it has finished.", STATUS_GREY);
-            default -> showLogStatus("The card's data stopped at " + bytes(received)
+            case CANCELLED -> showLogStatus("Cancelled. Partial data saved to " + name
+                    + ". The X4 continues sending until complete.", STATUS_GREY);
+            default -> showLogStatus("Download stopped at " + bytes(received)
                     + " of " + bytes(current.expected())
-                    + ". What arrived is in " + name + ".", ERROR_RED);
+                    + ". Partial data saved to " + name + ".", ERROR_RED);
         }
     }
 
@@ -877,7 +1021,7 @@ public class X4DataPanel extends JPanel {
     /** A file error in words; these exceptions' own messages are just the path. */
     private static String reason(IOException e) {
         if (e instanceof java.nio.file.NoSuchFileException) {
-            return "the folder does not exist";
+            return "folder not found";
         }
         if (e instanceof java.nio.file.AccessDeniedException) {
             return "permission denied";

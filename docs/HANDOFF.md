@@ -43,7 +43,11 @@ when work drifts into pluginBase/framework territory.
   jssc's SLF4J warning.
 - **Build:** from the root, `mvn clean package` (or `verify`). That produces:
   - the runnable folder `distribution/target/xi-work/`
-  - the portable zip `distribution/target/xi-work-0.1.0.zip` (needs Java 17+)
+  - the portable zip `distribution/target/xi-work-0.3.1.zip` (needs Java 17+)
+- **Version:** set once, in the six POMs (`<version>`, the root and each
+  module's `<parent>`). The build writes it into the app's
+  `version.properties`, which the title and the part number read
+  (`AppInfo`). Bump it for each build sent to QA.
 - **Stale-copy trap:** building or running from IntelliJ does NOT refresh
   `plugins/X4Plugin.jar` or `lexicons/` in the distribution folder. After any
   plugin or lexicon change, run the root Maven build. A stale plugin caused a
@@ -103,14 +107,17 @@ skipping streamed data lines.
   - query only: `sdCardDataSize` (/GET?, bytes in log.dat, or -1)
   - query + command: `eraseSDCardData` (/ERD). Both wait for the X4's
     answer (up to 30 s); the query returns 1 for "Complete", 0 for "Card
-    not detected".
+    not detected", 2 for "Data publishing must be turned OFF before card
+    can be erased..." (a real X4 refuses while publishing; QA,
+    2026-12-02; not in the manual).
   - command only: `getSDCardData` (/GET). It only starts the X4 sending;
     the app reads what follows from J1 itself.
   - parameterized + command: `configurePortToEmpty` / `AirThermistor` /
     `HYT271` / `SerialForward` for ports 4–9. The queries return the values
     the lexicon lists; the trailing bitmask is NOT returned. The commands
     take the port, then those same values, and always send a bitmask of 0.
-- **Lexicon** (`lexiconVersion` 0.3.0, 23 messages): 0.3.0 added
+- **Lexicon** (`lexiconVersion` 0.4.0, 23 messages): 0.4.0 added
+  `eraseSDCardData`'s third answer, 2 (refused, publishing is on). 0.3.0 added
   `sdCardDataSize`, gave `eraseSDCardData` a query form, and turned
   `getSDCardData` from a query into a command (my changes, not yet put to
   the client). 0.2.0 added `j3BaudRate` and
@@ -161,6 +168,17 @@ skipping streamed data lines.
     without them, delete those two lines from the file.
 - **The microSD card (#35, #36):** `X4Connection.eraseCard`,
   `cardDataSize`, `startCardData`; `CardDownload` saves the stream.
+  - A real X4 refuses `/ERD` while it is publishing (QA, 2026-12-02).
+    `eraseCard` tries first; on the plugin's "refused" answer it sends
+    `toggleDataPublishing=0`, erases again, then always sends
+    `toggleDataPublishing=1` and reads it back. If the X4 doesn't confirm
+    it is back on, the Data screen says so in red. The sequence is the
+    app's, built from three lexicon messages; the plugin only reports the
+    refusal.
+  - While the card is being erased or downloaded, Configure X4 and
+    Restore Data Defaults are disabled, and the card buttons are
+    disabled while those two write (`setCardBusyListener`,
+    `setWritingListener`, wired in `TabContentPanel`).
   - The plugin interface has no call that returns a stream, and log.dat
     can be megabytes (about 11 kB/s at 115200 baud), so the plugin only
     sends `/GET` and the app's J1 listener takes the bytes, counting them
@@ -220,6 +238,70 @@ skipping streamed data lines.
 9. `972abe8` App uses the plugin for the J3 baud and the Configuration fetch
 10. `4f91caf` `boardDataFormat`; lexicon return-token fixes
 
+## Wording (2026-12-15)
+
+The client asked for on-screen text (statuses, dialogs, tooltips) to be
+short and formal: no "Please", no chatty explanations, "did not confirm"
+rather than "did not say". All of it was reworded once to that standard;
+keep new text to it. The exception is the Restore Data Defaults info
+bubble, whose text is the SoW's (#22). QA's first report quotes some of
+the old wording.
+
+The window opens at 1500 × 950, or the screen's size if that is smaller.
+
+## Graph tab (not in the SoW; a stretch goal agreed verbally, 2026-12-15)
+
+Opened from the three-dots menu ("Graph"); there can be several. It plots
+values from the devices connected in the other tabs, against time or one
+against another. All of it is app-side, in `com.imet.graph`: the client
+was clear that plugins and lexicons have nothing to do with graphing.
+
+- **Where the numbers come from:** each Data screen owns a `DataFeed`
+  (name such as "X4 923812", and its channels) and publishes every data
+  line it has parsed, so a graph shows what the screen shows. `DataFeeds`
+  is the list of connected devices' feeds. A feed exists only while its
+  device is connected and its data can be read; nothing is published
+  during a card download. The time of a point is the PC's clock when the
+  line arrived, so two devices share one time axis.
+  - X4 channels: the board columns from Run Time on, and each port's
+    sensor values ("J8 Temperature"). XQ2: its eight live values.
+  - `9999`, an empty field, or text that isn't a number is a gap in the
+    line, not a point.
+- **Series** (`GraphSeries`, up to eight, one fixed color each): a device
+  and a channel, left or right axis, line / points / both. A series whose
+  device disconnects stays, marked "(not connected)", and carries on
+  after a gap when a device of that name connects again.
+- **Memory** (`SampleBuffer`): each series keeps its newest N points in
+  arrays allocated in full when the size is applied or the series added
+  (16 bytes a point; default 100,000). If the allocation fails
+  (`OutOfMemoryError`), nothing changes and the status line suggests a
+  smaller size. The JVM's default heap is a quarter of the PC's RAM.
+- **Axis limits** (`NiceScale`, the client's pet peeve): always multiples
+  of 1, 2 or 5 × 10ⁿ sized to the data: 10 to 60 for data from 11 to 59,
+  never 8.9 to 61. A box zoom opens out to whole tick steps; a drag or
+  wheel zoom rounds to a fifth of a step. Typed limits are used as typed.
+  Log axes get 1-2-5 limits and labels (`NiceLogAxis`), since JFreeChart
+  labels only powers of ten.
+- **Drawing** (`GraphChart`): JFreeChart 1.5.6, given points already
+  thinned to the plot's width (first/min/max/last per pixel column), so
+  two days at 1 Hz redraws in under 0.1 s. No tooltips; the pointer's
+  position reads out in a line under the graph. JFreeChart's own
+  auto-range and popup menu are not used.
+- **Scatter:** "Plot against" another series. Each point is paired with
+  the other series' nearest in time, within "Pair within (s)".
+- **Saving:** the image as JPEG (or PNG), at 1–4× the on-screen size; all
+  the points held as CSV, one row per time, one column per series.
+- **JFreeChart is LGPL 2.1.** It is not merged into `xi-app.jar`: it
+  ships as `lib/jfreechart-1.5.6.jar`, named on the app jar's
+  `Class-Path`, with `lib/README.txt` saying what it is.
+  `VerifyDistribution` checks both. **The client hasn't been asked about
+  the licence yet.** The Windows installer profile is untested with it.
+- **Tests:** unit tests for `NiceScale`, `SampleBuffer`, `GraphExport`.
+  `tools/harness/graph.sh` drives the tab on made-up feeds (screenshots
+  `out/graph-*.png`); `tools/harness/graph-devices.sh` runs it on the two
+  fakes in two tabs.
+- **Not done:** remembering a graph's setup between runs.
+
 ## XQ2 (SoW #10, #40–#56) status
 
 Started 2026-12-01. The X4 build (v0.2.0) is with the client for QA, so
@@ -246,6 +328,7 @@ X4 code is left alone where possible: `XQ2Connection` copies
 | 55 Memory usage and packet count | Done: on connect and every 30 s; `/MEM?` is tenths of a percent. |
 | 56 Serial number display | Done: on connect and after each change. |
 | Not in the SoW | Erase Memory (`/ERA`), with a confirmation; shown only with manufacturing features on. |
+| Not in the SoW | A read-only terminal of what the XQ2 sends (the X4's `TerminalPane`), under Memory; shown only with manufacturing features on. The memory's binary packets are left out of it. Added 2026-12-15 at my request. |
 
 All of this has run only against `tools/fake_xq2.py`, which follows the
 three captures. Nothing but the captures and a Connect has touched a real
@@ -288,7 +371,7 @@ XQ2.
 | 32 Ignore header | Done as a precaution: a real X4 sends no header on J1 (captured 2026-11-12). |
 | 33 J1 terminal | Done (ASCII, 2000-line history, follows only at the bottom). |
 | 34 J3 terminal | Done: `J3Connection` has its own reader thread feeding the J3 terminal. Tested on the fake X4 only (no J3 cable). |
-| 35 Erase Card | Done: asks first, sends `/ERD`, then shows "Card erased" or "Card not detected". Fake X4 only. |
+| 35 Erase Card | Done: asks first, sends `/ERD` (pausing data publishing if the X4 refuses for it), then shows "Card erased" or "Card not detected". The pause has run on the fake X4 only. |
 | 36 Get from Card + progress | Done: `/GET?` for the size, a save dialog, then `/GET`; the bytes are saved as they arrive, with a progress bar and Cancel. Fake X4 only; see "The microSD card". |
 | 37 Start/Stop Logging | Done. Records J1 byte for byte (`DataLog`); the save dialog opens in `<install dir>/Data` with a timestamped `.txt` name. Stops on disconnect. |
 | 38 Mark | Done. `Mark: <text>\r\n` on a line of its own: a mark made mid-line waits for that line's end. Enter in the field also marks. |
@@ -338,8 +421,9 @@ I checked the layout against XS on Windows; it looks good.
      - Can commands be dropped while publishing?
      - Did XS turn TDP off for configuration reads?
      - Could GPS state matter? (0 vs 10 satellites on different days.)
-2. **DPF=10 gives `DPF=ERR`.** The manual says "between 0 and 10", but the
-   Configuration spinner allows 10. Ask the client.
+2. **DPF=10 gives `DPF=ERR`.** The manual says "between 0 and 10". The
+   Configuration spinner now stops at 9.99 (QA's note on #18). What the
+   firmware's real upper limit is, is still a question for the client.
 3. **#14: poll on connect.** Done 2026-11-12 (see Architecture). Still
    open: the client asked for a cache that re-reads whenever something
    changes; for now it is read once per connection.
@@ -354,8 +438,15 @@ I checked the layout against XS on Windows; it looks good.
    jar, or jssc's `UnsatisfiedLinkError`) leaves the UI saying "connected".
    Related offer: warn at load time if the plugin jar's build version doesn't
    match the app's.
-7. **Unplugged cable.** The reader logs it and stops, but the UI still says
-   connected.
+7. **Unplugged cable.** Done 2026-12-15 (QA's note on #6), for J1, J3 and
+   the XQ2. jSSC doesn't announce a port that has gone: it reports -1
+   bytes waiting, and a write returns false. Both were being ignored
+   (the reader never did stop). Now either marks the connection lost
+   (`PortLoss`, `setLostListener`), and the Hardware screen does what
+   Disconnect does and shows "The connection to the X4 on COM8 was
+   lost". No automatic reconnect. Tried only by killing the fakes
+   (`UNPLUG=1` on both harness scripts); a real cable on Windows is still
+   to be tried.
 8. **J3** (#34) is read by the app directly, with no plugin involved:
    nothing is ever sent on J3, and its baud comes from the J1 settings. That
    sidesteps pluginBase's one-transport-per-device model rather than
@@ -381,7 +472,9 @@ I checked the layout against XS on Windows; it looks good.
       `FILES=1` and `RESTORE=1` cover #22, #24 and #25; `CAL=<file>` loads
       a calibration file; `CARD=1` and `CARD=cancel` cover #35 and #36.
       The fake's card grows as it publishes, and `--card-stall` cuts a
-      download short.
+      download short. `--tdp off` erases without the pause;
+      `--tdp-stuck-off` shows what is said when publishing won't come
+      back on.
 
     - `tools/CaptureXQ2.java`: records how a real XQ2 answers (replies,
       timing, both memory dumps) into an `xq2-capture-...` folder. The XQ2

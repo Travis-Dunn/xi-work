@@ -6,6 +6,7 @@ import com.imet.Console;
 import com.imet.discovery.ResourceScanner;
 import com.imet.discovery.ResourceScannerListener;
 import com.imet.error.ErrorHandler;
+import com.imet.graph.GraphPanel;
 import com.imet.plugin.LexiconTest;
 import com.imet.plugin.PluginTest;
 import com.imet.serial.DeviceScanner;
@@ -43,6 +44,10 @@ import java.util.Set;
  */
 public class MainFrame extends JFrame implements ResourceScannerListener {
 
+    /** The window's size at startup, where the screen allows it. */
+    private static final int DEFAULT_WIDTH = 1500;
+    private static final int DEFAULT_HEIGHT = 950;
+
     private final JTabbedPane tabbedPane;
     private int tabCounter = 0;
 
@@ -73,13 +78,25 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     public MainFrame() {
         super(AppInfo.WINDOW_TITLE);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1280, 720);
+        // Large enough for the Data and Graph screens without scrolling,
+        // but never larger than the screen has room for.
+        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getMaximumWindowBounds();
+        setSize(Math.min(DEFAULT_WIDTH, screen.width), Math.min(DEFAULT_HEIGHT, screen.height));
         setMinimumSize(new Dimension(800, 500));
         setLocationRelativeTo(null);
 
-        if (Loader.LoadLexiconsAndPlugins() != Loader.SUCCESS) {
-            ErrorHandler.ShowDialog("Error", "Critical",
-                    "Problem");
+        int loaded = Loader.LoadLexiconsAndPlugins();
+        if (loaded != Loader.SUCCESS) {
+            // Without them no device can be selected; say what is missing
+            // and where it was looked for.
+            String missing = (loaded == Loader.NO_PLUGIN_DIR) ? "plugins"
+                    : (loaded == Loader.NO_LEXICONS_DIR) ? "lexicons" : null;
+            ErrorHandler.ShowDialog("Error", "Error", (missing == null)
+                    ? "The device plugins could not be loaded."
+                    : "The " + missing + " folder was not found. No devices are"
+                    + " available.<br><br>Expected location: "
+                    + com.imet.AppPaths.home());
             consoleThread = null;
         } else {
             consoleThread = new Thread(this::tempCliTest, "imet-console");
@@ -342,6 +359,14 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     public void showAppMenu(Component anchor) {
         JPopupMenu menu = new JPopupMenu();
 
+        // ── Graph (not in the SoW): a tab that plots the devices' data ──
+        JMenuItem graphItem = createMenuItem("Graph");
+        graphItem.setToolTipText("Graph data from connected devices");
+        graphItem.addActionListener(e -> addGraphTab());
+        menu.add(graphItem);
+
+        menu.addSeparator();
+
         // ── Contact section (SoW req #3) ──
         JLabel contactHeader = new JLabel("  Contact InterMet");
         contactHeader.setFont(contactHeader.getFont().deriveFont(Font.BOLD, 12f));
@@ -462,7 +487,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     // ────────────────────────────────────────────────────────────────────────
 
     private static final String[] ALL_PRODUCTS =
-            {"IMet-X4", "IMet-XQ2", "IMet-XF", "IMet-4RSB"};
+            {"iMet-X4", "iMet-XQ2", "iMet-XF", "iMet-4RSB"};
 
     @Override
     public void onResourcesChanged(Set<String> lexiconDevices,
@@ -508,6 +533,28 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         int index = tabbedPane.indexOfComponent(content);
         tabbedPane.setTabComponentAt(index, new ClosableTabHeader(tabbedPane, title));
+    }
+
+    /** How many Graph tabs have been opened, for their titles. */
+    private int graphCounter = 0;
+
+    /**
+     * Opens a Graph tab, to the left of the "+" tab, and shows it. There
+     * can be several, each with its own choice of what to plot.
+     */
+    public void addGraphTab() {
+        graphCounter++;
+        String title = (graphCounter == 1) ? "Graph" : "Graph " + graphCounter;
+        GraphPanel graph = new GraphPanel();
+        int index = tabbedPane.getTabCount();
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
+            if (isPlusTab(i)) {
+                index = i;
+            }
+        }
+        tabbedPane.insertTab(title, null, graph, null, index);
+        tabbedPane.setTabComponentAt(index, new ClosableTabHeader(tabbedPane, title));
+        tabbedPane.setSelectedIndex(index);
     }
 
     private void addPlusTab() {

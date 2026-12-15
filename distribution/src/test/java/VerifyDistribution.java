@@ -22,6 +22,12 @@ public final class VerifyDistribution {
             }
             require(plugin.stream().noneMatch(e -> e.getName().startsWith("jssc/")),
                     "Plugin must use the host serial library");
+            // The chart library is LGPL: shipped as its own jar, not merged in.
+            require(app.stream().noneMatch(e -> e.getName().startsWith("org/jfree/")),
+                    "App jar must not bundle JFreeChart");
+            String classPath = app.getManifest().getMainAttributes().getValue("Class-Path");
+            require(classPath != null && java.nio.file.Files.isRegularFile(home.resolve(classPath)),
+                    "App jar's Class-Path must name the JFreeChart jar in lib/");
         }
         try {
             Class.forName(implementation);

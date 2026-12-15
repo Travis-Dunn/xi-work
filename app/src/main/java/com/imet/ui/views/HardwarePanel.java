@@ -201,7 +201,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         leftPanel.add(Box.createVerticalStrut(4));
 
         productGroup = new ButtonGroup();
-        String[] products = {"IMet-X4", "IMet-XQ2", "IMet-XF", "IMet-4RSB"};
+        String[] products = {"iMet-X4", "iMet-XQ2", "iMet-XF", "iMet-4RSB"};
 
         JPanel productGrid = new JPanel(new GridBagLayout());
         productGrid.setBackground(CARD_BG);
@@ -290,8 +290,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         detailsCardPanel.setBackground(CARD_BG);
         detailsCardPanel.setVisible(false);
 
-        detailsCardPanel.add(buildIMetX4Panel(), "IMet-X4");
-        detailsCardPanel.add(buildXQ2Panel(), "IMet-XQ2");
+        detailsCardPanel.add(buildIMetX4Panel(), "iMet-X4");
+        detailsCardPanel.add(buildXQ2Panel(), "iMet-XQ2");
 
         JPanel detailsWrapper = new JPanel(new BorderLayout());
         detailsWrapper.setBackground(CARD_BG);
@@ -655,7 +655,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
     private void onProductSelected(String product) {
         // IMet-XF and IMet-4RSB are placeholders — selecting them does nothing.
-        if ("IMet-XF".equals(product) || "IMet-4RSB".equals(product)) {
+        if ("iMet-XF".equals(product) || "iMet-4RSB".equals(product)) {
             detailsCardPanel.setVisible(false);
             return;
         }
@@ -719,7 +719,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         // ── Connect path ──
         String selectedPort = (String) j1ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
-            showErrorNotice("Please select a COM port first.");
+            showErrorNotice("Select a COM port.");
             return;
         }
 
@@ -750,6 +750,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (sendListener != null) {
                     connection.addSendListener(sendListener);
                 }
+                connection.setLostListener(() -> SwingUtilities.invokeLater(
+                        () -> onJ1Lost(connection, selectedPort)));
                 try {
                     connection.connect(selectedPort);
 
@@ -767,6 +769,12 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     // attempt finds the port busy.
                     connection.disconnect();
                     errorMessage = e.getMessage();
+                }
+                if (openedConnection != null && openedConnection.isLost()) {
+                    // The cable came out while the settings were read.
+                    openedConnection.disconnect();
+                    openedConnection = null;
+                    errorMessage = lostMessage("X4", selectedPort);
                 }
                 return null;
             }
@@ -816,6 +824,46 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         }.execute();
     }
 
+    // ────────────────────────────────────────────────────────────────────────
+    //  A connection lost (its cable pulled out)
+    // ────────────────────────────────────────────────────────────────────────
+
+    private static String lostMessage(String what, String port) {
+        return "The connection to the " + what + " on " + port + " was lost.<br><br>"
+                + "Check the cable, then click Connect.";
+    }
+
+    /**
+     * Called on the EDT when J1's port has stopped working. Does what
+     * Disconnect does, which takes J3 down too and tells the other
+     * screens, then says why. Reconnecting is left to the user.
+     */
+    private void onJ1Lost(X4Connection lost, String port) {
+        if (closed || lost != j1Connection) {
+            return; // already disconnected, or not yet shown as connected
+        }
+        onJ1Connect(); // the Disconnect path
+        showErrorNotice(lostMessage("X4", port));
+    }
+
+    /** As {@link #onJ1Lost}, for J3 alone; J1 stays connected. */
+    private void onJ3Lost(J3Connection lost, String port) {
+        if (closed || lost != j3Connection) {
+            return;
+        }
+        forceDisconnectJ3();
+        showErrorNotice(lostMessage("X4's J3", port));
+    }
+
+    /** As {@link #onJ1Lost}, for the XQ2. */
+    private void onXQ2Lost(XQ2Connection lost, String port) {
+        if (closed || lost != xq2Connection) {
+            return;
+        }
+        onXQ2Connect(); // the Disconnect path
+        showErrorNotice(lostMessage("XQ2", port));
+    }
+
     /**
      * Selects the device's J3 baud rate in the J3 baud menu.
      *
@@ -827,9 +875,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     private String applyJ3Baud(String baud) {
         if (baud == null) {
             // No response to /CJ3? — warn but don't block the user.
-            return "Could not query the J3 baud rate from the device.<br><br>"
-                    + "The baud rate menu has been left as it was. "
-                    + "Please verify the baud rate before connecting J3.";
+            return "The device did not report its J3 baud rate.<br><br>"
+                    + "The baud rate menu is unchanged. "
+                    + "Verify the rate before connecting J3.";
         }
         for (String rate : J3_BAUD_RATES) {
             if (rate.equals(baud)) {
@@ -837,10 +885,10 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 return null;
             }
         }
-        return "Device reported an unrecognized J3 baud rate: \""
+        return "The device reported an unsupported J3 baud rate: \""
                 + baud + "\".<br><br>"
-                + "Supported rates are: 9600, 19200, 38400, 57600, 115200.<br>"
-                + "Please select the correct rate manually before connecting J3.";
+                + "Supported rates: 9600, 19200, 38400, 57600, 115200.<br>"
+                + "Select the correct rate before connecting J3.";
     }
 
     /**
@@ -853,9 +901,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         if (unread.isEmpty()) {
             return null;
         }
-        return "Could not read these settings from the device: "
+        return "The following settings could not be read: "
                 + String.join(", ", unread) + ".<br><br>"
-                + "Disconnect and connect J1 again to retry.";
+                + "Reconnect J1 to retry.";
     }
 
     /**
@@ -874,9 +922,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             int oldBaud = j3Connection.getBaudRate();
             forceDisconnectJ3();
             applyJ3Baud(baud);
-            showErrorNotice("The X4's J3 baud rate changed from " + oldBaud + " to "
-                    + baud + ", so J3 was disconnected.<br><br>"
-                    + "Connect J3 again to use the new rate.");
+            showNotice("Notice", BUTTON_COLOR, "The J3 baud rate changed from " + oldBaud + " to "
+                    + baud + ". J3 was disconnected.<br><br>"
+                    + "Reconnect J3 to use the new rate.");
         } else if (!j3Connected) {
             applyJ3Baud(baud);
         }
@@ -903,7 +951,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      */
     private void onJ3Connect() {
         if (!j1Connected) {
-            showErrorNotice("J3 requires an active J1 connection first.");
+            showErrorNotice("Connect J1 before connecting J3.");
             return;
         }
 
@@ -916,7 +964,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         // ── Connect path ──
         String selectedPort = (String) j3ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
-            showErrorNotice("Please select a COM port for J3 first.");
+            showErrorNotice("Select a COM port for J3.");
             return;
         }
 
@@ -944,6 +992,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             protected Void doInBackground() {
                 try {
                     J3Connection connection = new J3Connection();
+                    connection.setLostListener(() -> SwingUtilities.invokeLater(
+                            () -> onJ3Lost(connection, selectedPort)));
                     connection.connect(selectedPort, finalBaudRate);
                     opened = connection;
                 } catch (Exception e) {
@@ -1032,7 +1082,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         // ── Connect path ──
         String selectedPort = (String) xq2ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
-            showErrorNotice("Please select a COM port first.");
+            showErrorNotice("Select a COM port.");
             return;
         }
 
@@ -1057,6 +1107,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (sendListener != null) {
                     connection.addSendListener(sendListener);
                 }
+                connection.setLostListener(() -> SwingUtilities.invokeLater(
+                        () -> onXQ2Lost(connection, selectedPort)));
                 try {
                     connection.connect(selectedPort);
                     settings = connection.readSettings();
@@ -1065,6 +1117,12 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     Console.log("XQ2 connect failed: " + e);
                     connection.disconnect();
                     errorMessage = e.getMessage();
+                }
+                if (opened != null && opened.isLost()) {
+                    // The cable came out while the settings were read.
+                    opened.disconnect();
+                    opened = null;
+                    errorMessage = lostMessage("XQ2", selectedPort);
                 }
                 return null;
             }
@@ -1092,9 +1150,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (xq2ConnectionListener != null) xq2ConnectionListener.accept(xq2Connection);
 
                 if (!settings.isComplete()) {
-                    showErrorNotice("Could not read these settings from the device: "
+                    showErrorNotice("The following settings could not be read: "
                             + String.join(", ", settings.missing()) + ".<br><br>"
-                            + "Disconnect and connect again to retry.");
+                            + "Reconnect to retry.");
                 }
             }
         }.execute();
@@ -1135,16 +1193,14 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
         if (!hasLexicon && !hasPlugin) {
             sb.append("No lexicon or plugin was found. "
-                    + "Please place the lexicon file in the <b>\\lexicons</b> "
+                    + "Place the lexicon file in the <b>\\lexicons</b> "
                     + "directory and the plugin file in the <b>\\plugins</b> directory.");
         } else if (!hasLexicon) {
             sb.append("No lexicon file was found. "
-                    + "Please place the appropriate lexicon file in the "
-                    + "<b>\\lexicons</b> directory.");
+                    + "Place the lexicon file in the <b>\\lexicons</b> directory.");
         } else {
             sb.append("No plugin was found. "
-                    + "Please place the appropriate plugin file in the "
-                    + "<b>\\plugins</b> directory.");
+                    + "Place the plugin file in the <b>\\plugins</b> directory.");
         }
 
         sb.append("</body></html>");
@@ -1225,8 +1281,17 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      * error conditions such as attempting to connect J3 before J1.
      */
     private void showErrorNotice(String errorMessage) {
+        showNotice("Error", ERROR_RED, errorMessage);
+    }
+
+    /**
+     * Non-modal dialog with the given title, repeated as a heading in the
+     * given color: red for errors, blue for something the user is only
+     * being told.
+     */
+    private void showNotice(String title, Color color, String errorMessage) {
         Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(owner, "Error");
+        JDialog dialog = new JDialog(owner, title);
         dialog.setModal(false);
         dialog.setResizable(false);
 
@@ -1235,9 +1300,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         content.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
         content.setBackground(CARD_BG);
 
-        JLabel heading = new JLabel("Error");
+        JLabel heading = new JLabel(title);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 15f));
-        heading.setForeground(ERROR_RED);
+        heading.setForeground(color);
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
         content.add(heading);
 
@@ -1351,7 +1416,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         Set<String> detectedProducts = new java.util.HashSet<>();
         for (DiscoveredDevice device : devices) {
             switch (device.deviceType()) {
-                case IMET_X4 -> detectedProducts.add("IMet-X4");
+                case IMET_X4 -> detectedProducts.add("iMet-X4");
                 // Future device types map here.
             }
         }

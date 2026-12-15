@@ -4,7 +4,7 @@
     <parent>
         <groupId>com.imet</groupId>
         <artifactId>xi-work</artifactId>
-        <version>0.1.0</version>
+        <version>0.3.1</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
     <artifactId>xi-app</artifactId>
@@ -35,6 +35,14 @@
             <artifactId>jssc</artifactId>
             <version>${jssc.version}</version>
         </dependency>
+        <!-- Draws the Graph tab's charts. LGPL: it is not merged into
+             xi-app.jar but shipped beside it, in lib/, so that it can be
+             replaced; see the shade plugin below and the distribution. -->
+        <dependency>
+            <groupId>org.jfree</groupId>
+            <artifactId>jfreechart</artifactId>
+            <version>${jfreechart.version}</version>
+        </dependency>
         <!-- jssc's native-lib-loader logs through SLF4J; a no-op binding stops
              the "Failed to load class StaticLoggerBinder" warning. -->
         <dependency>
@@ -56,6 +64,24 @@
         </dependency>
     </dependencies>
     <build>
+        <resources>
+            <!-- Only version.properties has the build's version written
+                 into it; filtering would corrupt the image. -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>version.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>version.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -76,9 +102,17 @@
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>${app.main-class}</mainClass>
+                                    <manifestEntries>
+                                        <Class-Path>lib/jfreechart-${jfreechart.version}.jar</Class-Path>
+                                    </manifestEntries>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
                             </transformers>
+                            <artifactSet>
+                                <excludes>
+                                    <exclude>org.jfree:jfreechart</exclude>
+                                </excludes>
+                            </artifactSet>
                             <filters>
                                 <filter>
                                     <artifact>*:*</artifact>

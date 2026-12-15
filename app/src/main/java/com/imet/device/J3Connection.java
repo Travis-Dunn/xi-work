@@ -53,6 +53,9 @@ public class J3Connection implements AutoCloseable {
     /** Called on the reader thread with each chunk of bytes received. */
     private final List<Consumer<byte[]>> receiveListeners = new CopyOnWriteArrayList<>();
 
+    /** Notices the port going away under the connection. */
+    private final PortLoss loss = new PortLoss("J3");
+
     /**
      * Opens the specified serial port at the given baud rate with 8-N-1
      * settings and no flow control.
@@ -108,6 +111,22 @@ public class J3Connection implements AutoCloseable {
      */
     public void addReceiveListener(Consumer<byte[]> listener) {
         receiveListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * @param listener called once if the port stops working while
+     *                 connected (its cable was pulled out). It runs on
+     *                 the reader thread, so a Swing listener must hand over to the EDT. Set
+     *                 it before {@link #connect(String, int)}. The port is still held
+     *                 then: call {@link #disconnect} to release it.
+     */
+    public void setLostListener(Runnable listener) {
+        loss.setListener(listener);
+    }
+
+    /** Returns {@code true} once the port has stopped working. */
+    public boolean isLost() {
+        return loss.isLost();
     }
 
     public void removeReceiveListener(Consumer<byte[]> listener) {
@@ -177,7 +196,12 @@ public class J3Connection implements AutoCloseable {
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
-                if (available <= 0) {
+                if (available < 0) {
+                    // jSSC's way of saying the port has gone.
+                    loss.report("the port no longer answers");
+                    break;
+                }
+                if (available == 0) {
                     Thread.sleep(POLL_INTERVAL_MS);
                     continue;
                 }
@@ -194,6 +218,7 @@ public class J3Connection implements AutoCloseable {
             // stopReader() asked us to stop.
         } catch (SerialPortException e) {
             Console.log("J3 reader stopped: " + e.getExceptionType());
+            loss.report("reading failed: " + e.getExceptionType());
             return;
         }
         Console.log("J3 reader stopped");

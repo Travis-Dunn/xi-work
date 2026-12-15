@@ -20,7 +20,7 @@ mvn clean verify
 
 Windows: run `distribution\target\xi-work\run.bat`.
 
-The portable ZIP is `distribution/target/xi-work-0.1.0.zip`; it requires Java 17 or later. App and plugin remain separate JARs in the ZIP. Generated JARs are not checked into Git.
+The portable ZIP is `distribution/target/xi-work-0.3.1.zip`; it requires Java 17 or later. App and plugin remain separate JARs in the ZIP, and so does the chart library the Graph tab uses (`lib/jfreechart-*.jar`, LGPL; see `lib/README.txt`). Generated JARs are not checked into Git.
 
 In IntelliJ, first run the root Maven `package` lifecycle, then use the shared **IMet XI** run configuration. It runs app classes with the staged distribution as its working directory. After changing plugin code or lexicons, run root `mvn package` again to refresh the external plugin/resources before launching. Neither IDE module dependencies nor the application classpath include `x4-plugin`.
 

@@ -246,7 +246,8 @@ public class Harness {
     }
     /* CARD=1: Get from Card, Erase Card (cancel, then OK), Get from Card
        again. CARD=cancel: cancel a download part way. */
-    static void card(Object dp, String out, String tag, String mode) throws Exception {
+    static void card(Object dp, Object cp, String out, String tag, String mode) throws Exception {
+        JButton configure = (JButton) get(cp, "configureButton");
         JButton erase = (JButton) get(dp, "eraseCardButton");
         JLabel status = (JLabel) get(dp, "logStatusLabel");
         java.io.File file = new java.io.File(out, tag + "-card.txt");
@@ -270,9 +271,10 @@ public class Harness {
             System.out.println("HARNESS erase asks [" + pane.getMessage() + "]");
             SwingUtilities.invokeAndWait(() -> pane.setValue(answer));
             Thread.sleep(200);
+            System.out.println("HARNESS during erase: Configure X4 enabled=" + configure.isEnabled() + " status=[" + status.getText() + "]");
             waitFor(erase::isEnabled, 40000);
             Thread.sleep(200);
-            System.out.println("HARNESS erase answer=" + (answer == JOptionPane.OK_OPTION ? "OK" : "Cancel") + " status=[" + status.getText() + "]");
+            System.out.println("HARNESS erase answer=" + (answer == JOptionPane.OK_OPTION ? "OK" : "Cancel") + " status=[" + status.getText() + "] Configure X4 enabled=" + configure.isEnabled());
         }
         getFromCard(dp, new java.io.File(out, tag + "-card2.txt"), -1);
     }
@@ -328,7 +330,7 @@ public class Harness {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 ButtonGroup g = (ButtonGroup) get(hw, "productGroup");
-                for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("IMet-X4")) b.doClick();
+                for (AbstractButton b : Collections.list(g.getElements())) if (b.getText().equals("iMet-X4")) b.doClick();
                 @SuppressWarnings("unchecked") JComboBox<String> combo = (JComboBox<String>) get(hw, "j1ComPortCombo");
                 combo.addItem(port); combo.setSelectedItem(port);
                 call(hw, "onJ1Connect");
@@ -392,8 +394,28 @@ public class Harness {
                         + " last J3 line=[" + lines[lines.length - 1] + "]");
             }
             if (System.getenv("LOG") != null) logging(dp, out, tag);
-            if (System.getenv("CARD") != null) card(dp, out, tag, System.getenv("CARD"));
+            if (System.getenv("CARD") != null) card(dp, cp, out, tag, System.getenv("CARD"));
             shot(frame.getContentPane(), out + "/" + tag + "-data.png");
+            if (System.getenv("UNPLUG") != null) {
+                // Kill the fake X4, which is as close as a pseudo-terminal
+                // gets to a cable being pulled out, and see what is shown.
+                JButton j1 = (JButton) get(hw, "j1ConnectButton");
+                new ProcessBuilder("kill", System.getenv("FAKEPID")).start().waitFor();
+                Thread.sleep(3000);
+                System.out.println("HARNESS unplugged, 3 s on: J1 button=[" + j1.getText() + "] connected=" + get(hw, "j1Connected"));
+                if (Boolean.TRUE.equals(get(hw, "j1Connected"))) {
+                    // Not noticed while idle; an action must notice it.
+                    SwingUtilities.invokeAndWait(() -> tab.showView("Configuration"));
+                    SwingUtilities.invokeAndWait(() -> { try { ((JSpinner) get(cp, "dpfSpinner")).setValue(2.0); ((JButton) get(cp, "configureButton")).doClick(); } catch (Exception e) { throw new RuntimeException(e); } });
+                    Thread.sleep(3000);
+                    System.out.println("HARNESS unplugged, after Configure X4: J1 button=[" + j1.getText() + "] connected=" + get(hw, "j1Connected"));
+                }
+                if (j3Port != null) System.out.println("HARNESS unplugged J3 connected=" + get(hw, "j3Connected"));
+                System.out.println("HARNESS unplugged config status=[" + ((JLabel) get(cp, "statusLabel")).getText() + "] Configure X4 enabled=" + ((JButton) get(cp, "configureButton")).isEnabled()
+                        + " data status=[" + ((JLabel) get(dp, "statusLabel")).getText() + "] erase enabled=" + ((JButton) get(dp, "eraseCardButton")).isEnabled());
+                dialogs();
+                System.exit(0);
+            }
             if (a.length > 3) {
                 // Send the device a command behind the app's back, as another
                 // program would, then see what the Data screen makes of it.

@@ -132,7 +132,7 @@ public class TabContentPanel extends JPanel {
         views.add(VIEW_HARDWARE);
 
         switch (device) {
-            case "IMet-X4" -> {
+            case "iMet-X4" -> {
                 views.add(VIEW_CONFIGURATION);
                 views.add(VIEW_DATA);
                 ConfigurationPanel configuration = new ConfigurationPanel();
@@ -144,13 +144,16 @@ public class TabContentPanel extends JPanel {
                     data.settingsChanged(settings);
                     hardwarePanel.settingsChanged(settings);
                 });
+                // Only one of the two screens works the X4 at a time.
+                configuration.setWritingListener(data::setConfiguring);
+                data.setCardBusyListener(configuration::setCardBusy);
                 configuration.setConnection(hardwarePanel.getJ1Connection());
                 data.setConnection(hardwarePanel.getJ1Connection());
                 data.setJ3Connection(hardwarePanel.getJ3Connection());
                 bodyPanel.add(configuration, VIEW_CONFIGURATION);
                 bodyPanel.add(data, VIEW_DATA);
             }
-            case "IMet-XQ2" -> {
+            case "iMet-XQ2" -> {
                 views.add(VIEW_DATA);
                 XQ2DataPanel data = new XQ2DataPanel();
                 data.setManufacturingEnabled(manufacturingEnabled);

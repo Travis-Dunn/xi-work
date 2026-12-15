@@ -86,11 +86,14 @@ public class ConfigurationPanel extends JPanel {
     private JTextField srnField;
 
     /**
-     * Data Publishing Frequency — floating-point, 0.0–10.0 Hz (§3.3.6).
+     * Data Publishing Frequency — floating-point, 0.0–{@value #DPF_MAX} Hz (§3.3.6).
      * Model uses double rather than int so fractional firmware values round-trip
      * without loss.
      */
     private JSpinner dpfSpinner;
+
+    /** The highest frequency offered; the X4 refuses 10. */
+    private static final double DPF_MAX = 9.99;
 
     /**
      * Pressure Bias — floating-point, -99999.99–99999.99 (§3.3.8).
@@ -137,6 +140,15 @@ public class ConfigurationPanel extends JPanel {
      * them back, so the other screens can follow.
      */
     private Consumer<X4Settings> settingsListener;
+
+    /** Told when a write to the X4 starts and when it is over; may be null. */
+    private Consumer<Boolean> writingListener;
+
+    /** True while Configure X4 or Restore Data Defaults is writing. */
+    private boolean writing;
+
+    /** True while the Data screen is erasing or downloading the card. */
+    private boolean cardBusy;
 
     // ── Status label ─────────────────────────────────────────────────────────
 
@@ -214,8 +226,8 @@ public class ConfigurationPanel extends JPanel {
      */
     public void setConnection(X4Connection conn) {
         this.connection = conn;
-        configureButton.setEnabled(conn != null);
-        restoreButton.setEnabled(conn != null);
+        // A write still running belongs to the old connection.
+        setWriting(false);
         X4Settings settings = (conn != null) ? conn.getSettings() : null;
         if (settings != null) {
             applySettings(settings);
@@ -231,6 +243,46 @@ public class ConfigurationPanel extends JPanel {
      */
     public void setSettingsListener(Consumer<X4Settings> listener) {
         this.settingsListener = listener;
+    }
+
+    /**
+     * @param listener called on the EDT with true when Configure X4 or
+     *                 Restore Data Defaults starts writing to the X4, and
+     *                 false when it is over
+     */
+    public void setWritingListener(Consumer<Boolean> listener) {
+        this.writingListener = listener;
+    }
+
+    /**
+     * Called on the EDT when the Data screen starts or stops erasing or
+     * downloading the card. Configure X4 and Restore Data Defaults are
+     * disabled meanwhile: during a download the X4 takes no settings
+     * (QA, 2026-12-02), and an erase turns data publishing off and on.
+     */
+    public void setCardBusy(boolean cardBusy) {
+        this.cardBusy = cardBusy;
+        updateWriteButtons();
+    }
+
+    private void setWriting(boolean writing) {
+        boolean changed = this.writing != writing;
+        this.writing = writing;
+        updateWriteButtons();
+        if (changed && writingListener != null) {
+            writingListener.accept(writing);
+        }
+    }
+
+    /** Enables Configure X4 and Restore Data Defaults for what is going on. */
+    private void updateWriteButtons() {
+        boolean free = connection != null && !writing && !cardBusy;
+        configureButton.setEnabled(free);
+        restoreButton.setEnabled(free);
+        String why = (connection != null && cardBusy)
+                ? "Unavailable during a card operation" : null;
+        configureButton.setToolTipText(why);
+        restoreButton.setToolTipText(why);
     }
 
     // ────────────────────────────────────────────────────────────────────────
@@ -386,8 +438,10 @@ public class ConfigurationPanel extends JPanel {
      */
     private void writeToDevice(X4Connection conn, X4Settings wanted,
                                String busyText, boolean restoring) {
-        configureButton.setEnabled(false);
-        restoreButton.setEnabled(false);
+        if (writing || cardBusy) {
+            return;
+        }
+        setWriting(true);
         statusLabel.setText(busyText);
         statusLabel.setForeground(BUTTON_COLOR);
 
@@ -403,8 +457,7 @@ public class ConfigurationPanel extends JPanel {
                 if (connection != conn) {
                     return;
                 }
-                configureButton.setEnabled(true);
-                restoreButton.setEnabled(true);
+                setWriting(false);
 
                 List<String> refused;
                 try {
@@ -423,15 +476,13 @@ public class ConfigurationPanel extends JPanel {
                     if (now != null) {
                         applySettings(now);
                     }
-                    showError("The X4 did not take these defaults "
-                            + "(click Restore Data Defaults to try again): "
-                            + String.join(", ", refused));
+                    showError("The X4 did not accept: " + String.join(", ", refused)
+                            + ". Click Restore Data Defaults to retry.");
                 } else {
                     // Leave what the user entered on screen so it can be
                     // corrected or sent again.
-                    showError("The X4 does not have these as set here "
-                            + "(click Configure X4 to try again): "
-                            + String.join(", ", refused));
+                    showError("The X4 did not accept: " + String.join(", ", refused)
+                            + ". Click Configure X4 to retry.");
                 }
                 if (settingsListener != null && now != null) {
                     settingsListener.accept(now);
@@ -461,15 +512,15 @@ public class ConfigurationPanel extends JPanel {
         // are kept by asking for the ones the X4 already has.
         X4Settings held = conn.getSettings();
         if (held == null || !held.isComplete()) {
-            showError("Not all of the X4's settings could be read, so its "
-                    + "defaults can't be restored. Reconnect J1 and try again.");
+            showError("The X4's settings were not fully read. "
+                    + "Reconnect J1 before restoring defaults.");
             return;
         }
 
         int answer = JOptionPane.showConfirmDialog(this,
                 "<html><body style='width:320px;'>" + RESTORE_INFO
-                        + "<br><br>This is written to the X4 straight away. "
-                        + "The serial number and pressure bias are not changed."
+                        + "<br><br>The change is written to the X4 immediately. "
+                        + "The serial number and pressure bias are not affected."
                         + "</body></html>",
                 "Restore Data Defaults", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE);
@@ -544,7 +595,7 @@ public class ConfigurationPanel extends JPanel {
             X4Settings.Port setting = loaded.port(port);
             if (setting != null
                     && !hasItem(portCombos.get(port), sensorItem(setting.sensorId()))) {
-                showError(name + " was not loaded. J" + port + " can't be set to the "
+                showError(name + " was not loaded: J" + port + " does not support the "
                         + sensorItem(setting.sensorId()) + ".");
                 return;
             }
@@ -569,14 +620,13 @@ public class ConfigurationPanel extends JPanel {
             }
         }
         if (replaced.isEmpty()) {
-            statusLabel.setText("Loaded " + name
-                    + ". Click Configure X4 to write it to the X4.");
+            statusLabel.setText("Loaded " + name + ". Click Configure X4 to apply.");
             statusLabel.setForeground(STATUS_GREY);
         } else {
             statusLabel.setText("Loaded " + name + ". Its "
                     + String.join(" and ", replaced)
                     + (replaced.size() == 1 ? " differs" : " differ")
-                    + " from this X4's; Configure X4 will replace this X4's.");
+                    + " from the connected X4's; Configure X4 will overwrite it.");
             statusLabel.setForeground(WARNING_ORANGE);
         }
     }
@@ -621,7 +671,7 @@ public class ConfigurationPanel extends JPanel {
         }
         clearErrorMarks();
         statusLabel.setText("Loaded " + name + " for J" + port
-                + ". Click Configure X4 to write it to the X4.");
+                + ". Click Configure X4 to apply.");
         statusLabel.setForeground(STATUS_GREY);
     }
 
@@ -672,13 +722,13 @@ public class ConfigurationPanel extends JPanel {
     /** A file error in words; these exceptions' own messages are just the path. */
     private static String reason(IOException e) {
         if (e instanceof java.nio.file.NoSuchFileException) {
-            return "the file or folder does not exist";
+            return "file or folder not found";
         }
         if (e instanceof java.nio.file.AccessDeniedException) {
             return "permission denied";
         }
         if (e instanceof java.nio.charset.CharacterCodingException) {
-            return "it is not a text file";
+            return "not a text file";
         }
         return (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
     }
@@ -874,8 +924,10 @@ public class ConfigurationPanel extends JPanel {
         gbc.gridx = 1;
         row.add(createFieldColumn("X4 Serial Number", srnField), gbc);
 
-        // Data Publishing Freq. — double model, 0.0–10.0 Hz (spec §3.3.6 says ≤10 Hz).
-        dpfSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, 10.0, 0.5));
+        // Data Publishing Freq. — double model, 0.0 to just under 10 Hz. The
+        // manual (§3.3.6) says "between 0 and 10", and a real X4 refuses 10
+        // itself with DPF=ERR (QA, 2026-12-02).
+        dpfSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, DPF_MAX, 0.5));
         showAllDigits(dpfSpinner);
         gbc.gridx = 2;
         row.add(createFieldColumn("Data Publishing Freq.", dpfSpinner), gbc);
@@ -979,15 +1031,13 @@ public class ConfigurationPanel extends JPanel {
             load.addActionListener(e -> onLoadCalibration(port));
             area.add(createFieldColumn(" ", load));
             area.add(createFieldColumn(" ", createInfoIcon(
-                    "The AT serial number and TCal values come from the "
-                            + "temperature sensor's calibration file "
-                            + "(for example 112804_AT.tcal). Load from File "
-                            + "fills them in.")));
+                    "The AT serial number and TCal values are listed in the "
+                            + "sensor's calibration file (e.g. 112804_AT.tcal). "
+                            + "Use Load from File to enter them.")));
         } else if (HUMIDITY.equals(sensor)) {
             area.add(createFieldColumn("I2C Address", fields.i2c()));
             area.add(createFieldColumn(" ", createInfoIcon(
-                    "The humidity sensor's I2C address is 0x28 unless "
-                            + "InterMet has said otherwise.")));
+                    "The default I2C address of the humidity sensor is 0x28.")));
         }
 
         area.revalidate();

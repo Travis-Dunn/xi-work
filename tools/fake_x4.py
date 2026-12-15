@@ -223,10 +223,18 @@ class FakeX4:
             self.reply("RST")
             self.started = time.time()
         elif upper == "ERD":
+            # A real X4 says "Erasing Data..." first, and refuses while
+            # data publishing is on (QA, 2026-12-02). Which it checks
+            # first, the card or publishing, is a guess.
             if self.args.card_bytes < 0:
                 self.reply("Card not detected")
+            elif self.settings["TDP"] == "ON":
+                self.reply("Erasing Data...")
+                self.reply("Data publishing must be turned OFF "
+                           "before card can be erased...")
             else:
                 self.card = b""
+                self.reply("Erasing Data...")
                 self.reply("Complete")
         elif upper == "GET?":
             self.reply("GET=%d" % (len(self.card)
@@ -272,6 +280,8 @@ class FakeX4:
         elif key == "TDP":
             value = value.upper()
             if value not in ("ON", "OFF"):
+                return
+            if value == "ON" and self.args.tdp_stuck_off:
                 return
         elif key == "CJ3" and value not in BAUDS:
             return
@@ -354,6 +364,9 @@ def main():
                         "--set CJ4=4,0x28,0 --set DPF=5 (repeatable)")
     p.add_argument("--delay", type=int, default=0, metavar="MS",
                    help="wait this long before each reply")
+    p.add_argument("--tdp-stuck-off", action="store_true",
+                   help="ignore /TDP=ON, to try what the app says when "
+                        "data publishing won't come back on")
     p.add_argument("--slash", action="store_true",
                    help="start replies with '/'")
     p.add_argument("--silent", action="store_true",
