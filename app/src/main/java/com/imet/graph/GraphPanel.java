@@ -843,6 +843,7 @@ public class GraphPanel extends JPanel {
         JButton dataButton = createStyledButton("Save Data");
         dataButton.addActionListener(e -> saveData());
         right.add(dataButton);
+        right.add(new com.imet.ui.MenuButton());
         bar.add(right, BorderLayout.EAST);
         return bar;
     }

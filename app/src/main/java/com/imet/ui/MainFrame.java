@@ -14,9 +14,6 @@ import com.imet.plugin.Loader;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.geom.Ellipse2D;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -300,52 +297,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     // ────────────────────────────────────────────────────────────────────────
     //  Menu button + popup
     // ────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Creates the menu button that lives in the trailing area of the tab bar.
-     * Currently renders the XS-style three-dot icon (⋮); will be replaced
-     * with a gear icon when the final asset is provided (SoW req #2 notes
-     * "final image is TBD, but it will be a gear symbol").
-     */
-    private JButton createMenuButton() {
-        JButton button = new JButton() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                super.paintComponent(g);
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                        RenderingHints.VALUE_ANTIALIAS_ON);
-
-                // Draw three vertical dots.
-                int dotSize = 4;
-                int cx = getWidth() / 2;
-                int cy = getHeight() / 2;
-                g2.setColor(new Color(0x555555));
-
-                for (int dy = -8; dy <= 8; dy += 8) {
-                    g2.fill(new Ellipse2D.Double(
-                            cx - dotSize / 2.0, cy + dy - dotSize / 2.0,
-                            dotSize, dotSize));
-                }
-                g2.dispose();
-            }
-        };
-        button.setPreferredSize(new Dimension(36, 28));
-        button.setContentAreaFilled(false);
-        button.setBorderPainted(false);
-        button.setFocusPainted(false);
-        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setToolTipText("Menu");
-
-        button.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                showAppMenu(button);
-            }
-        });
-
-        return button;
-    }
 
     /**
      * Builds and shows the application popup menu below the given component.

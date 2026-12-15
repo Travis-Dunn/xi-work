@@ -42,6 +42,10 @@ public class ClosableTabHeader extends JPanel {
                         graph.close();
                     }
                     tabbedPane.removeTabAt(index);
+                    // Removing the last tab before "+" leaves "+" selected.
+                    if (tabbedPane.getSelectedIndex() == tabbedPane.getTabCount() - 1) {
+                        tabbedPane.setSelectedIndex(tabbedPane.getTabCount() - 2);
+                    }
                     tabbedPane.putClientProperty("suppressNewTab", Boolean.FALSE);
                 }
             }
