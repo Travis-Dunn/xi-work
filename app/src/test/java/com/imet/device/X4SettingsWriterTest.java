@@ -66,13 +66,21 @@ class X4SettingsWriterTest {
 
     @Test
     void numbersAreComparedByValue() {
-        assertTrue(X4SettingsWriter.sameNumber("1", "1.000000"));
-        assertTrue(X4SettingsWriter.sameNumber("0", "0.000000"));
-        assertTrue(X4SettingsWriter.sameNumber("-3.33149775E-006", "-3.331498E-06"));
-        assertTrue(X4SettingsWriter.sameNumber("0x28", "0X28"));
-        assertFalse(X4SettingsWriter.sameNumber("0x28", "0x29"));
-        assertFalse(X4SettingsWriter.sameNumber("28.0389", "28.039"));
-        assertFalse(X4SettingsWriter.sameNumber("10", "ERR"));
-        assertFalse(X4SettingsWriter.sameNumber("1", null));
+        int units = SevenDigits.CHANGED;
+        assertTrue(X4SettingsWriter.sameNumber("1", "1.000000", units));
+        assertTrue(X4SettingsWriter.sameNumber("0", "0.000000", units));
+        assertTrue(X4SettingsWriter.sameNumber("-3.33149775E-006", "-3.331498E-06", units));
+        assertTrue(X4SettingsWriter.sameNumber("0x28", "0X28", units));
+        assertFalse(X4SettingsWriter.sameNumber("0x28", "0x29", units));
+        assertFalse(X4SettingsWriter.sameNumber("28.0389", "28.039", units));
+        assertFalse(X4SettingsWriter.sameNumber("10", "ERR", units));
+        assertFalse(X4SettingsWriter.sameNumber("1", null, units));
+    }
+
+    @Test
+    void aChangedSeventhDigitIsSent() {
+        X4Settings wanted = X4Settings.toWrite("420", "1", "28.03892", "115200", true, Map.of());
+        assertEquals(List.of("Pressure Bias"),
+                X4SettingsWriter.differences(wanted, device("1.000000", "0,0", Map.of())));
     }
 }

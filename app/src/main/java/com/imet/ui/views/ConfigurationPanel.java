@@ -468,8 +468,12 @@ public class ConfigurationPanel extends JPanel {
                 }
 
                 X4Settings now = conn.getSettings();
+                String retry = restoring ? "Restore Data Defaults" : "Configure X4";
                 if (refused.isEmpty()) {
                     applySettings(now);
+                } else if (now != null && !now.isComplete()) {
+                    showError("Could not read: " + String.join(", ", now.missing())
+                            + ". Nothing was sent. Click " + retry + " to retry.");
                 } else if (restoring) {
                     // Nothing the user entered is being sent, so show what
                     // the X4 holds now.

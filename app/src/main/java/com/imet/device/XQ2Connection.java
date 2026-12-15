@@ -266,7 +266,7 @@ public class XQ2Connection implements AutoCloseable {
         // Without this the device forgets them at its next restart.
         command("saveConfiguration");
 
-        List<String> refused = wanted.differencesFrom(readSettings());
+        List<String> refused = wanted.unconfirmedBy(readSettings());
         Console.log(refused.isEmpty() ? "XQ2 configured"
                 : "XQ2 does not hold: " + String.join(", ", refused));
         return refused;

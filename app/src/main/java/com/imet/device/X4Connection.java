@@ -219,44 +219,56 @@ public class X4Connection implements AutoCloseable {
     /**
      * Brings the device to the given settings (SoW #26): sends the ones
      * that differ from what the device was last known to hold, reads all
-     * its settings back, and repeats for any that still differ. The
-     * device's settings as last read are kept for {@link #getSettings}.
+     * its settings back, and repeats for any that still differ. Settings
+     * not fully read are read again first, and nothing is sent unless
+     * they all can be. The device's settings as last read are kept for
+     * {@link #getSettings}.
      * Takes from a few seconds to tens of seconds, depending on how much
      * changes and how fast the device answers, so don't call it on the
      * EDT. Never throws.
      *
      * @param wanted the settings to write, from {@link X4Settings#toWrite}
      * @return the settings the device does not now hold as asked, by name;
-     *         empty if it holds them all
+     *         empty if it holds them all. If {@link #getSettings} is then
+     *         incomplete, they could not be read rather than were refused.
      */
     public List<String> configure(X4Settings wanted) {
         Console.log("J1 configuring the X4");
         X4Settings now = settings;
-        boolean readSinceWrite = false;
+        boolean fresh = false;
+        boolean wrote = false;
+        List<String> refused;
 
-        for (int pass = 1; pass <= CONFIGURE_PASSES; pass++) {
-            if (now != null) {
+        for (int pass = 1; ; pass++) {
+            if (now == null || !now.isComplete()) {
+                if (!fresh) {
+                    now = readSettings();
+                    fresh = true;
+                }
                 if (!now.isComplete()) {
                     // Can't tell what it holds; don't write blind.
+                    refused = X4SettingsWriter.differences(wanted, now);
                     break;
-                }
-                List<String> lacking = X4SettingsWriter.differences(wanted, now);
-                if (lacking.isEmpty() && readSinceWrite) {
-                    break;
-                }
-                if (!lacking.isEmpty()) {
-                    Console.log("J1 sending (pass " + pass + "): "
-                            + String.join(", ", lacking));
-                    X4SettingsWriter.write(plugin, wanted, lacking);
                 }
             }
-            // Always at least one read: the device may have been changed
-            // since the settings were last read.
+            refused = wrote ? X4SettingsWriter.unconfirmed(wanted, now)
+                    : X4SettingsWriter.differences(wanted, now);
+            if (refused.isEmpty() && !fresh) {
+                // The device may have been changed since it was last read.
+                now = readSettings();
+                fresh = true;
+                continue;
+            }
+            if (refused.isEmpty() || pass > CONFIGURE_PASSES) {
+                break;
+            }
+            Console.log("J1 sending (pass " + pass + "): " + String.join(", ", refused));
+            X4SettingsWriter.write(plugin, wanted, refused);
+            wrote = true;
             now = readSettings();
-            readSinceWrite = true;
+            fresh = true;
         }
 
-        List<String> refused = X4SettingsWriter.differences(wanted, now);
         if (refused.isEmpty()) {
             Console.log("X4 configured");
         } else {
