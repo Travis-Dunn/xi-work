@@ -6,6 +6,7 @@ import com.imet.Console;
 import com.imet.discovery.ResourceScanner;
 import com.imet.discovery.ResourceScannerListener;
 import com.imet.error.ErrorHandler;
+import com.imet.graph.GraphPanel;
 import com.imet.plugin.LexiconTest;
 import com.imet.plugin.PluginTest;
 import com.imet.serial.DeviceScanner;
@@ -350,6 +351,14 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     public void showAppMenu(Component anchor) {
         JPopupMenu menu = new JPopupMenu();
 
+        // ── Graph (not in the SoW): a tab that plots the devices' data ──
+        JMenuItem graphItem = createMenuItem("Graph");
+        graphItem.setToolTipText("Open a tab that graphs the data of the connected devices");
+        graphItem.addActionListener(e -> addGraphTab());
+        menu.add(graphItem);
+
+        menu.addSeparator();
+
         // ── Contact section (SoW req #3) ──
         JLabel contactHeader = new JLabel("  Contact InterMet");
         contactHeader.setFont(contactHeader.getFont().deriveFont(Font.BOLD, 12f));
@@ -516,6 +525,28 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         int index = tabbedPane.indexOfComponent(content);
         tabbedPane.setTabComponentAt(index, new ClosableTabHeader(tabbedPane, title));
+    }
+
+    /** How many Graph tabs have been opened, for their titles. */
+    private int graphCounter = 0;
+
+    /**
+     * Opens a Graph tab, to the left of the "+" tab, and shows it. There
+     * can be several, each with its own choice of what to plot.
+     */
+    public void addGraphTab() {
+        graphCounter++;
+        String title = (graphCounter == 1) ? "Graph" : "Graph " + graphCounter;
+        GraphPanel graph = new GraphPanel();
+        int index = tabbedPane.getTabCount();
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
+            if (isPlusTab(i)) {
+                index = i;
+            }
+        }
+        tabbedPane.insertTab(title, null, graph, null, index);
+        tabbedPane.setTabComponentAt(index, new ClosableTabHeader(tabbedPane, title));
+        tabbedPane.setSelectedIndex(index);
     }
 
     private void addPlusTab() {

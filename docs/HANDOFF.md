@@ -238,6 +238,59 @@ skipping streamed data lines.
 9. `972abe8` App uses the plugin for the J3 baud and the Configuration fetch
 10. `4f91caf` `boardDataFormat`; lexicon return-token fixes
 
+## Graph tab (not in the SoW; a stretch goal agreed verbally, 2026-12-15)
+
+Opened from the three-dots menu ("Graph"); there can be several. It plots
+values from the devices connected in the other tabs, against time or one
+against another. All of it is app-side, in `com.imet.graph`: the client
+was clear that plugins and lexicons have nothing to do with graphing.
+
+- **Where the numbers come from:** each Data screen owns a `DataFeed`
+  (name such as "X4 923812", and its channels) and publishes every data
+  line it has parsed, so a graph shows what the screen shows. `DataFeeds`
+  is the list of connected devices' feeds. A feed exists only while its
+  device is connected and its data can be read; nothing is published
+  during a card download. The time of a point is the PC's clock when the
+  line arrived, so two devices share one time axis.
+  - X4 channels: the board columns from Run Time on, and each port's
+    sensor values ("J8 Temperature"). XQ2: its eight live values.
+  - `9999`, an empty field, or text that isn't a number is a gap in the
+    line, not a point.
+- **Series** (`GraphSeries`, up to eight, one fixed color each): a device
+  and a channel, left or right axis, line / points / both. A series whose
+  device disconnects stays, marked "(not connected)", and carries on
+  after a gap when a device of that name connects again.
+- **Memory** (`SampleBuffer`): each series keeps its newest N points in
+  arrays allocated in full when the size is applied or the series added
+  (16 bytes a point; default 100,000). If the allocation fails
+  (`OutOfMemoryError`), nothing changes and the status line suggests a
+  smaller size. The JVM's default heap is a quarter of the PC's RAM.
+- **Axis limits** (`NiceScale`, the client's pet peeve): always multiples
+  of 1, 2 or 5 × 10ⁿ sized to the data: 10 to 60 for data from 11 to 59,
+  never 8.9 to 61. A box zoom opens out to whole tick steps; a drag or
+  wheel zoom rounds to a fifth of a step. Typed limits are used as typed.
+  Log axes get 1-2-5 limits and labels (`NiceLogAxis`), since JFreeChart
+  labels only powers of ten.
+- **Drawing** (`GraphChart`): JFreeChart 1.5.6, given points already
+  thinned to the plot's width (first/min/max/last per pixel column), so
+  two days at 1 Hz redraws in under 0.1 s. No tooltips; the pointer's
+  position reads out in a line under the graph. JFreeChart's own
+  auto-range and popup menu are not used.
+- **Scatter:** "Plot against" another series. Each point is paired with
+  the other series' nearest in time, within "Pair within (s)".
+- **Saving:** the image as JPEG (or PNG), at 1–4× the on-screen size; all
+  the points held as CSV, one row per time, one column per series.
+- **JFreeChart is LGPL 2.1.** It is not merged into `xi-app.jar`: it
+  ships as `lib/jfreechart-1.5.6.jar`, named on the app jar's
+  `Class-Path`, with `lib/README.txt` saying what it is.
+  `VerifyDistribution` checks both. **The client hasn't been asked about
+  the licence yet.** The Windows installer profile is untested with it.
+- **Tests:** unit tests for `NiceScale`, `SampleBuffer`, `GraphExport`.
+  `tools/harness/graph.sh` drives the tab on made-up feeds (screenshots
+  `out/graph-*.png`); `tools/harness/graph-devices.sh` runs it on the two
+  fakes in two tabs.
+- **Not done:** remembering a graph's setup between runs.
+
 ## XQ2 (SoW #10, #40–#56) status
 
 Started 2026-12-01. The X4 build (v0.2.0) is with the client for QA, so

@@ -7,6 +7,8 @@ import com.imet.device.XQ2Connection;
 import com.imet.device.XQ2MemoryDownload;
 import com.imet.device.XQ2Packet;
 import com.imet.device.XQ2Settings;
+import com.imet.graph.DataFeed;
+import com.imet.graph.DataFeeds;
 
 import javax.swing.*;
 import java.awt.*;
@@ -102,6 +104,46 @@ public class XQ2DataPanel extends JPanel {
 
     /** Bytes of the line being received; complete lines are data points. */
     private final StringBuilder lineBuffer = new StringBuilder();
+
+    /** The live data, for the Graph tab; null while no XQ2 is connected. */
+    private DataFeed feed;
+
+    /** What the XQ2 was called when {@link #feed} was made. */
+    private String feedDevice;
+
+    /** The live data's values, in the order {@link #show} lists them, in #54's units. */
+    private static final List<DataFeed.Channel> FEED_CHANNELS = List.of(
+            new DataFeed.Channel("pressure", "Pressure", "mB"),
+            new DataFeed.Channel("temperature", "Air Temp", "\u00B0C"),
+            new DataFeed.Channel("humidity", "Rel Hum", "%"),
+            new DataFeed.Channel("humidityTemperature", "Hum Temp", "\u00B0C"),
+            new DataFeed.Channel("latitude", "Latitude", "\u00B0"),
+            new DataFeed.Channel("longitude", "Longitude", "\u00B0"),
+            new DataFeed.Channel("altitude", "Altitude ASL", "m"),
+            new DataFeed.Channel("satellites", "Satellites", ""));
+
+    /** Offers the Graph tab this XQ2's live data, or withdraws it once disconnected. */
+    private void updateFeed() {
+        XQ2Connection conn = connection;
+        String device = null;
+        if (conn != null) {
+            String serial = serialDisplay.getText().trim();
+            device = "XQ2 " + (!serial.isEmpty() ? serial
+                    : conn.getPortName() != null ? conn.getPortName() : "");
+        }
+        if (feed != null && device != null && device.equals(feedDevice)) {
+            return; // as it was
+        }
+        if (feed != null) {
+            DataFeeds.remove(feed);
+            feed = null;
+        }
+        feedDevice = device;
+        if (device != null) {
+            feed = new DataFeed(DataFeeds.freeName(device), FEED_CHANNELS);
+            DataFeeds.add(feed);
+        }
+    }
 
     /** When the last data line arrived, in {@link System#nanoTime} terms; 0 if none. */
     private long lastDataNs;
@@ -242,6 +284,7 @@ public class XQ2DataPanel extends JPanel {
             memoryUsageField.setText("");
             packetCountField.setText("");
             showStatus("Not connected", STATUS_GREY);
+            updateFeed();
             return;
         }
 
@@ -250,6 +293,7 @@ public class XQ2DataPanel extends JPanel {
         if (settings != null) {
             applySettings(settings);
         }
+        updateFeed();
         refreshMemory();
         memoryTimer.start();
     }
@@ -263,6 +307,7 @@ public class XQ2DataPanel extends JPanel {
             String serial = plainInteger(settings.serialNumber());
             serialField.setText(serial);
             serialDisplay.setText(serial);
+            updateFeed(); // it is named by its serial number
         }
         if (settings.dataRate() != null) {
             try {
@@ -338,6 +383,14 @@ public class XQ2DataPanel extends JPanel {
                 dataFields[i].setText(values[i]);
                 dataFields[i].setCaretPosition(0);
             }
+        }
+        // The same values, as numbers, for the Graph tab.
+        if (feed != null) {
+            double[] numbers = new double[values.length];
+            for (int i = 0; i < numbers.length; i++) {
+                numbers[i] = DataFeed.number(values[i]);
+            }
+            feed.publish(System.currentTimeMillis(), numbers);
         }
         // The XQ2 can't be asked whether it is streaming; a data line
         // arriving is how the screen knows it is.

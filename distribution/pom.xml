@@ -51,6 +51,9 @@
                                 <copy todir="${project.build.directory}/xi-work/lexicons">
                                     <fileset dir="${project.basedir}/../plugins/xq2/lexicons" />
                                 </copy>
+                                <!-- The chart library stays a jar of its own (LGPL); xi-app.jar's
+                                     manifest names it on its class path. -->
+                                <copy file="${settings.localRepository}/org/jfree/jfreechart/${jfreechart.version}/jfreechart-${jfreechart.version}.jar" todir="${project.build.directory}/xi-work/lib" />
                                 <copy todir="${project.build.directory}/xi-work">
                                     <fileset dir="${project.basedir}/src/main/scripts" />
                                 </copy>

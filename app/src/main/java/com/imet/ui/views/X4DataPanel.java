@@ -8,6 +8,8 @@ import com.imet.device.J3Connection;
 import com.imet.device.X4Connection;
 import com.imet.device.X4DataFormat;
 import com.imet.device.X4Settings;
+import com.imet.graph.DataFeed;
+import com.imet.graph.DataFeeds;
 
 import javax.swing.*;
 import java.awt.*;
@@ -244,6 +246,21 @@ public class X4DataPanel extends JPanel {
     /** J1 bytes since the last line ending. */
     private final StringBuilder lineBuffer = new StringBuilder();
 
+    /**
+     * The numbers on this screen, for the Graph tab; null while the X4
+     * isn't connected or its data can't be read.
+     */
+    private DataFeed feed;
+
+    /** What the X4 was called when {@link #feed} was made. */
+    private String feedDevice;
+
+    /** Where each of the feed's channels is in a data line: {port, column}, port 0 for the board. */
+    private int[][] feedColumns = new int[0][];
+
+    /** The first board column that is a measurement: after serial number, date and time. */
+    private static final int FIRST_BOARD_VALUE = 3;
+
     /** Lines in a row that were not data in the expected format. */
     private int unmatchedLines;
 
@@ -385,6 +402,7 @@ public class X4DataPanel extends JPanel {
             // Disconnected. The last values stay on screen, like the
             // terminal's history, but nothing new is parsed.
             format = null;
+            updateFeed(null);
             showStatus("Waiting for the X4's settings", STATUS_GREY);
             return;
         }
@@ -397,6 +415,60 @@ public class X4DataPanel extends JPanel {
 
         format = X4DataFormat.from(settings);
         showFormatStatus();
+        updateFeed(format.problem() == null ? settings : null);
+    }
+
+    /**
+     * Offers the Graph tab the numbers this screen shows for an X4 with
+     * these settings: the board's measurements, and those of each port's
+     * sensor. With {@code null}, withdraws them.
+     */
+    private void updateFeed(X4Settings settings) {
+        String device = null;
+        java.util.List<DataFeed.Channel> channels = new java.util.ArrayList<>();
+        java.util.List<int[]> columns = new java.util.ArrayList<>();
+        if (settings != null) {
+            String serial = settings.serialNumber();
+            X4Connection conn = connection;
+            device = "X4 " + ((serial != null && !serial.isBlank()) ? serial.trim()
+                    : (conn != null && conn.getPortName() != null) ? conn.getPortName() : "");
+            for (int i = FIRST_BOARD_VALUE; i < BOARD_LABELS.length; i++) {
+                channels.add(new DataFeed.Channel("board." + i, BOARD_LABELS[i][0],
+                        unit(BOARD_LABELS[i][1])));
+                columns.add(new int[] {0, i});
+            }
+            for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
+                X4Settings.Port setting = settings.port(port);
+                int sensor = (setting != null) ? setting.sensorId() : SENSOR_NONE;
+                String[][] labels = (sensor == SENSOR_TEMPERATURE) ? TEMPERATURE_LABELS
+                        : (sensor == SENSOR_HUMIDITY) ? HUMIDITY_LABELS : new String[0][];
+                // The temperature sensor's first column is its serial number.
+                for (int i = (sensor == SENSOR_TEMPERATURE) ? 1 : 0; i < labels.length; i++) {
+                    channels.add(new DataFeed.Channel("J" + port + "." + i,
+                            "J" + port + " " + labels[i][0], unit(labels[i][1])));
+                    columns.add(new int[] {port, i});
+                }
+            }
+        }
+        if (feed != null && device != null && device.equals(feedDevice)
+                && feed.channels().equals(channels)) {
+            return; // as it was
+        }
+        if (feed != null) {
+            DataFeeds.remove(feed);
+            feed = null;
+        }
+        feedDevice = device;
+        if (device != null) {
+            feedColumns = columns.toArray(new int[0][]);
+            feed = new DataFeed(DataFeeds.freeName(device), channels);
+            DataFeeds.add(feed);
+        }
+    }
+
+    /** "(°C)" as "°C"; a format hint such as "(YYYY-MM-DD)" is not a unit, but no such column is offered. */
+    private static String unit(String bracketed) {
+        return bracketed.replace("(", "").replace(")", "").trim();
     }
 
     /** Status for a format with no data trouble: its problem, warning, or nothing. */
@@ -476,6 +548,19 @@ public class X4DataPanel extends JPanel {
             for (int i = 0; i < fields.length; i++) {
                 setValue(fields[i], values != null && i < values.length ? values[i] : "");
             }
+        }
+
+        // The same line, as numbers, for the Graph tab.
+        if (feed != null) {
+            double[] numbers = new double[feedColumns.length];
+            for (int i = 0; i < numbers.length; i++) {
+                String[] values = (feedColumns[i][0] == 0) ? line.board()
+                        : line.ports().get(feedColumns[i][0]);
+                int column = feedColumns[i][1];
+                numbers[i] = DataFeed.number(
+                        values != null && column < values.length ? values[column] : null);
+            }
+            feed.publish(System.currentTimeMillis(), numbers);
         }
     }
 
