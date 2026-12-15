@@ -105,6 +105,19 @@ public class XQ2DataPanel extends JPanel {
     /** Bytes of the line being received; complete lines are data points. */
     private final StringBuilder lineBuffer = new StringBuilder();
 
+    /**
+     * Shows what the XQ2 sends, as text, read-only: its data lines and
+     * its replies to commands. The memory's packets are left out while
+     * Get From Memory runs: they are binary. Not in the SoW.
+     */
+    private TerminalPane terminal;
+
+    /** The terminal and its heading, shown with manufacturing features on. */
+    private JPanel terminalSection;
+
+    /** The terminal's height: about ten lines. */
+    private static final int TERMINAL_HEIGHT = 180;
+
     /** The live data, for the Graph tab; null while no XQ2 is connected. */
     private DataFeed feed;
 
@@ -242,6 +255,22 @@ public class XQ2DataPanel extends JPanel {
         card.add(createSectionLabel("Memory"));
         card.add(createMemoryRow());
 
+        // Not in the SoW: everything the XQ2 sends, as on the X4's Data
+        // screen. A manufacturing feature, so hidden until those are on.
+        terminal = new TerminalPane();
+        terminal.setAlignmentX(Component.LEFT_ALIGNMENT);
+        terminal.setPreferredSize(new Dimension(100, TERMINAL_HEIGHT));
+        terminal.setMaximumSize(new Dimension(Integer.MAX_VALUE, TERMINAL_HEIGHT));
+        terminalSection = new JPanel();
+        terminalSection.setLayout(new BoxLayout(terminalSection, BoxLayout.Y_AXIS));
+        terminalSection.setBackground(CARD_BG);
+        terminalSection.setAlignmentX(Component.LEFT_ALIGNMENT);
+        terminalSection.add(Box.createVerticalStrut(18));
+        terminalSection.add(createSectionLabel("Terminal"));
+        terminalSection.add(terminal);
+        terminalSection.setVisible(false);
+        card.add(terminalSection);
+
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setBackground(BACKGROUND);
         wrapper.add(card, BorderLayout.NORTH);
@@ -358,6 +387,8 @@ public class XQ2DataPanel extends JPanel {
         if (connection == null) {
             return; // bytes that were on their way when it disconnected
         }
+        // Whether or not it is on show, so that it has a history when it is.
+        terminal.append(data);
         for (byte b : data) {
             if (b == '\n') {
                 XQ2Packet packet = XQ2Packet.parseLine(lineBuffer.toString());
@@ -970,11 +1001,13 @@ public class XQ2DataPanel extends JPanel {
     }
 
     /**
-     * Shows or hides what isn't in the SoW (Erase Memory), which goes with
-     * the manufacturing features.
+     * Shows or hides what isn't in the SoW (Erase Memory and the
+     * terminal), which goes with the manufacturing features.
      */
     public void setManufacturingEnabled(boolean enabled) {
         eraseButton.setVisible(enabled);
+        terminalSection.setVisible(enabled);
+        revalidate();
     }
 
     private void showStatus(String text, Color color) {

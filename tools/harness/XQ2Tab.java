@@ -127,6 +127,12 @@ public class XQ2Tab {
         Object dp = Harness.find(tab, com.imet.ui.views.XQ2DataPanel.class);
         Thread.sleep(2500);   // a data line or two, and the memory figures
         System.out.println("HARNESS XQ2 screen " + screen(dp));
+        String term = ((javax.swing.JTextArea) Harness.get(Harness.get(dp, "terminal"), "area")).getText();
+        String[] termLines = term.split("\n");
+        System.out.println("HARNESS XQ2 terminal shown=" + ((JComponent) Harness.get(dp, "terminalSection")).isVisible() + " lines=" + termLines.length + " last=[" + termLines[termLines.length - 1] + "]");
+        SwingUtilities.invokeAndWait(() -> { try { java.lang.reflect.Field m = fr.getClass().getDeclaredField("manufacturingEnabled"); m.setAccessible(true); m.set(fr, false); Harness.call(fr, "onManufacturingToggled"); } catch (Exception e) { throw new RuntimeException(e); } });
+        System.out.println("HARNESS XQ2 terminal shown with manufacturing off=" + ((JComponent) Harness.get(dp, "terminalSection")).isVisible());
+        SwingUtilities.invokeAndWait(() -> { try { java.lang.reflect.Field m = fr.getClass().getDeclaredField("manufacturingEnabled"); m.setAccessible(true); m.set(fr, true); Harness.call(fr, "onManufacturingToggled"); } catch (Exception e) { throw new RuntimeException(e); } });
         String cal = System.getenv("CAL");
         if (cal != null) {
             Harness.clickAndChoose(Harness.button((Container) dp, "Load Coefficients From File"), new java.io.File(cal));

@@ -317,6 +317,7 @@ X4 code is left alone where possible: `XQ2Connection` copies
 | 55 Memory usage and packet count | Done: on connect and every 30 s; `/MEM?` is tenths of a percent. |
 | 56 Serial number display | Done: on connect and after each change. |
 | Not in the SoW | Erase Memory (`/ERA`), with a confirmation; shown only with manufacturing features on. |
+| Not in the SoW | A read-only terminal of what the XQ2 sends (the X4's `TerminalPane`), under Memory; shown only with manufacturing features on. The memory's binary packets are left out of it. Added 2026-12-15 at my request. |
 
 All of this has run only against `tools/fake_xq2.py`, which follows the
 three captures. Nothing but the captures and a Connect has touched a real
