@@ -99,6 +99,17 @@ class XQ2PluginTest {
         assertThrows(IOException.class, () -> pluginOn(wrong).startComm());
     }
 
+    @Test
+    void savingSaysWhetherTheDeviceConfirmed() {
+        Device device = new Device();
+        device.replies.put("/SAV", "OK\r\n");
+        assertEquals("1", text(pluginOn(device).messageType_q(ascii("saveConfiguration"))));
+
+        Device failing = new Device();
+        failing.replies.put("/SAV", "ERR04\r\n");
+        assertEquals("0", text(pluginOn(failing).messageType_q(ascii("saveConfiguration"))));
+    }
+
     /** A real XQ2 refused the first command after the port was opened. */
     @Test
     void connectingAsksAgainIfTheFirstQuestionIsRefused() throws Exception {

@@ -81,6 +81,14 @@ public class XQ2Plugin implements PluginTest {
         if (name.equals("acknowledgeDevice")) {
             return ascii(query("SRN", name) != null ? "1" : "0");
         }
+        if (name.equals("saveConfiguration")) {
+            // Saves, as the command does, and says whether the XQ2 confirmed it.
+            if (!isConnected()) {
+                log("[" + name + "] needs a connection");
+                return null;
+            }
+            return ascii(command("/SAV", "OK", REPLY_TIMEOUT_MS, name) ? "1" : "0");
+        }
         String key = settingFor(name);
         if (key == null) {
             key = readOnlyFor(name);
@@ -95,17 +103,18 @@ public class XQ2Plugin implements PluginTest {
     /* Command. arg is "<lexicon message name>=<value>", or just the name
        for a command that takes no value. Returns once the device has
        answered (or the wait has run out). The call can't say how it
-       went; read the setting back to be sure.
+       went; read the setting back to be sure, or for saveConfiguration
+       use its query form.
 
          serialNumber=67909         /SRN=00067909
          dataRate=1                 /DRR=0001      seconds between data lines
          loggingMode=2              /FMO=2         0, 1 or 2
          steinhartCoefficient0=...  /ST0=+9.05774591E-04
-         humidityOffset=0           /CHB=+000
+         humidityOffset=0           /CHB=0         -5: /CHB=-005
          toggleDataStream=1         /STA  (0: /STP)
          saveConfiguration          /SAV
          eraseMemory                /ERA
-         restartDevice              /RST           no reply; the XQ2 resets
+         restartDevice              /RST           the XQ2 resets
          getMemoryData              /RDB           see below
 
        getMemoryData only starts the device sending: the memory's
@@ -283,18 +292,22 @@ public class XQ2Plugin implements PluginTest {
     }
 
     /* Sends a command and waits for its answer: `expected` is "OK", or
-       the setting's key for one that is echoed back. */
-    private void command(String line, String expected, long timeoutMs, String message) {
+       the setting's key for one that is echoed back. Returns whether
+       that answer came. */
+    private boolean command(String line, String expected, long timeoutMs, String message) {
         try {
             String reply = exchange(line, expected, timeoutMs);
             if (reply == null) {
                 log("command [" + message + "] got no reply");
             } else if (isError(reply)) {
                 log("command [" + message + "] was refused: " + reply);
+            } else {
+                return true;
             }
         } catch (IOException e) {
             log("command [" + message + "] failed: " + e.getMessage());
         }
+        return false;
     }
 
     /* Sends a command that has no reply to wait for. */

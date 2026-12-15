@@ -162,6 +162,13 @@ public class XQ2DataPanel extends JPanel {
     private long lastDataNs;
 
     /**
+     * Since when a data line has been waited for with none arriving:
+     * connecting, or the last thing that could have started or stopped
+     * the stream.
+     */
+    private long watchStartNs;
+
+    /**
      * Called on the reader thread with everything received.  While the
      * memory is being read out the bytes are its packets; otherwise they
      * go to the EDT as data lines.
@@ -295,15 +302,19 @@ public class XQ2DataPanel extends JPanel {
         if (connection != null) {
             connection.removeReceiveListener(receiver);
         }
-        if (download != null) {
+        boolean downloading = download != null;
+        connection = conn;
+        if (downloading) {
             finishDownload(); // nothing more will arrive
         }
-        connection = conn;
         lineBuffer.setLength(0);
-        lastDataNs = 0;
+        watchStream();
         memoryTimer.stop();
         busy = false;
         updateButtons();
+        // Nothing of the last device's stays to be written to the next.
+        clearErrorMarks();
+        clearConfiguration();
 
         if (conn == null) {
             serialDisplay.setText("");
@@ -312,7 +323,9 @@ public class XQ2DataPanel extends JPanel {
             }
             memoryUsageField.setText("");
             packetCountField.setText("");
-            showStatus("Not connected", STATUS_GREY);
+            if (!downloading) {
+                showStatus("Not connected", STATUS_GREY);
+            }
             updateFeed();
             return;
         }
@@ -325,6 +338,18 @@ public class XQ2DataPanel extends JPanel {
         updateFeed();
         refreshMemory();
         memoryTimer.start();
+    }
+
+    /** Empties the Configuration section. */
+    private void clearConfiguration() {
+        serialField.setText("");
+        intervalSpinner.setValue(1);
+        loggingCombo.setSelectedIndex(0);
+        humidityOffsetSpinner.setValue(0.0);
+        for (JTextField field : coefficientFields) {
+            field.setText("");
+        }
+        streamToggle.setSelected(false);
     }
 
     /**
@@ -527,11 +552,18 @@ public class XQ2DataPanel extends JPanel {
     //  Configure XQ2 (#44) and Restart XQ2 (#47)
     // ────────────────────────────────────────────────────────────────────────
 
-    /** Whether data lines are arriving, which is how the stream is known to be on. */
-    private boolean isStreaming() {
-        if (lastDataNs == 0) {
-            return false;
-        }
+    /** Starts waiting afresh for a data line to say the stream is on. */
+    private void watchStream() {
+        lastDataNs = 0;
+        watchStartNs = System.nanoTime();
+    }
+
+    /**
+     * Whether the XQ2 is streaming, which it can't be asked: true while
+     * data lines arrive, false once none has for longer than they are
+     * apart, and null until then, when it is too soon to tell.
+     */
+    private Boolean streaming() {
         long intervalMs = ((Number) intervalSpinner.getValue()).longValue() * 1000;
         XQ2Settings held = (connection != null) ? connection.getSettings() : null;
         if (held != null && held.dataRate() != null) {
@@ -541,7 +573,12 @@ public class XQ2DataPanel extends JPanel {
                 // use the screen's
             }
         }
-        return (System.nanoTime() - lastDataNs) / 1_000_000 < intervalMs + 2500;
+        long windowMs = intervalMs + 2500;
+        long now = System.nanoTime();
+        if (lastDataNs != 0 && (now - lastDataNs) / 1_000_000 < windowMs) {
+            return true;
+        }
+        return (now - watchStartNs) / 1_000_000 < windowMs ? null : false;
     }
 
     /**
@@ -563,7 +600,8 @@ public class XQ2DataPanel extends JPanel {
             return;
         }
         boolean streamWanted = streamToggle.isSelected();
-        boolean streamNow = isStreaming();
+        Boolean streamNow = streaming();
+        boolean sendStream = streamNow == null || streamNow != streamWanted;
 
         setBusy(true);
         showStatus("Configuring\u2026", BUTTON_COLOR);
@@ -571,7 +609,7 @@ public class XQ2DataPanel extends JPanel {
             @Override
             protected List<String> doInBackground() {
                 List<String> refused = conn.configure(wanted);
-                if (streamWanted != streamNow) {
+                if (sendStream) {
                     conn.setDataStream(streamWanted);
                 }
                 return refused;
@@ -590,14 +628,27 @@ public class XQ2DataPanel extends JPanel {
                     showStatus("Configuring failed: " + e, ERROR_RED);
                     return;
                 }
-                if (!streamWanted) {
-                    lastDataNs = 0; // stopped; the next data line turns it back on
+                if (sendStream) {
+                    watchStream();
                 }
+                XQ2Settings held = conn.getSettings();
                 if (refused.isEmpty()) {
-                    applySettings(conn.getSettings());
+                    applySettings(held);
                     streamToggle.setSelected(streamWanted);
+                    if (conn.isSaveOwed()) {
+                        showStatus("Not saved: the XQ2 did not confirm the save. Settings"
+                                + " are lost at restart. Click Configure XQ2 to retry.", ERROR_RED);
+                    }
+                } else if (held != null && !held.isComplete()) {
+                    showStatus("Could not read: " + String.join(", ", held.missing())
+                            + ". Nothing was sent. Click Configure XQ2 to retry.", ERROR_RED);
                 } else {
-                    // What was entered stays, to be corrected or sent again.
+                    // What was entered stays, to be corrected or sent again;
+                    // the serial number shown as data is the device's.
+                    if (held != null && held.serialNumber() != null) {
+                        serialDisplay.setText(plainInteger(held.serialNumber()));
+                        updateFeed();
+                    }
                     showStatus("The XQ2 did not accept: "
                             + String.join(", ", refused), ERROR_RED);
                 }
@@ -698,6 +749,7 @@ public class XQ2DataPanel extends JPanel {
                     clearErrorMarks();
                     applySettings(get());
                     streamToggle.setSelected(true);
+                    watchStream();
                 } catch (Exception e) {
                     showStatus("Restarting failed: " + e, ERROR_RED);
                 }
@@ -830,7 +882,8 @@ public class XQ2DataPanel extends JPanel {
 
     /** Stops the stream, then has the XQ2 send its memory into {@code file}. */
     private void startDownload(XQ2Connection conn, Path file, long packets) {
-        streamWasOn = isStreaming();
+        // Put back afterwards unless it is known to be off.
+        streamWasOn = !Boolean.FALSE.equals(streaming());
         downloadCancelled = false;
         // At 144 packets a second; a full memory takes about eight minutes.
         long seconds = packets / 144 + 1;
@@ -843,12 +896,13 @@ public class XQ2DataPanel extends JPanel {
         new SwingWorker<XQ2MemoryDownload, Void>() {
             @Override
             protected XQ2MemoryDownload doInBackground() throws Exception {
-                if (streamWasOn) {
-                    conn.setDataStream(false);
-                    Thread.sleep(300); // let a data line already on its way pass
-                }
-                // In place before the XQ2 is asked, so that nothing is missed.
+                // First, so that a file that can't be made leaves the XQ2 alone.
                 XQ2MemoryDownload created = new XQ2MemoryDownload(file, packets);
+                // Always: a data line in among the packets would spoil them
+                // all, and it may be too soon to know whether any are coming.
+                conn.setDataStream(false);
+                Thread.sleep(300); // let a data line already on its way pass
+                // In place before the XQ2 is asked, so that nothing is missed.
                 download = created;
                 conn.startMemoryData();
                 return created;
@@ -866,7 +920,6 @@ public class XQ2DataPanel extends JPanel {
                             + (e.getCause() != null ? e.getCause().getMessage() : e), ERROR_RED);
                     return;
                 }
-                lastDataNs = 0;
                 updateButtons();
                 downloadTimer.start();
             }
@@ -942,6 +995,7 @@ public class XQ2DataPanel extends JPanel {
             @Override
             protected void done() {
                 if (connection == conn) {
+                    watchStream();
                     setBusy(false);
                     refreshMemory();
                 }
