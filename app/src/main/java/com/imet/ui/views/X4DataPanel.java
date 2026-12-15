@@ -156,6 +156,15 @@ public class X4DataPanel extends JPanel {
      */
     private volatile CardDownload download;
 
+    /**
+     * How a download whose file is already closed ended, shown once the
+     * X4 has finished sending; null while the file is being written.
+     * The X4 can't be told to stop, and what it sends until then is the
+     * card's old data, not live data lines.
+     */
+    private String stoppedStatus;
+    private Color stoppedColor;
+
     /** Updates the progress bar and notices the end of a download. */
     private final Timer downloadTimer = new Timer(200, e -> onDownloadTick());
 
@@ -742,14 +751,14 @@ public class X4DataPanel extends JPanel {
     // ────────────────────────────────────────────────────────────────────────
 
     /** How a download came to an end. */
-    private enum DownloadEnd { COMPLETE, STOPPED_EARLY, CANCELLED }
+    private enum DownloadEnd { COMPLETE, STOPPED_EARLY }
 
     /** Enables the card buttons for what is going on. */
     private void updateCardButtons() {
         boolean connected = connection != null;
         boolean free = connected && !cardBusy && !configuring;
         eraseCardButton.setEnabled(free && download == null);
-        getFromCardButton.setEnabled(free);
+        getFromCardButton.setEnabled(free && stoppedStatus == null);
         getFromCardButton.setText(download != null ? "Cancel" : "Get from Card");
         String why = (connected && configuring)
                 ? "Unavailable while the X4 is being configured" : null;
@@ -859,8 +868,10 @@ public class X4DataPanel extends JPanel {
      * button reads Cancel.
      */
     private void onGetFromCard() {
-        if (download != null) {
-            finishDownload(DownloadEnd.CANCELLED);
+        CardDownload saving = download;
+        if (saving != null) {
+            stopSaving(saving, "Canceled. Partial data saved to "
+                    + saving.file().getFileName() + ".", STATUS_GREY);
             return;
         }
         X4Connection conn = connection;
@@ -960,18 +971,47 @@ public class X4DataPanel extends JPanel {
         }
     }
 
+    /**
+     * Closes the file before the X4 has finished sending. The download
+     * stays in place, saving nothing, until it has.
+     *
+     * @param status what to say once the X4 has finished
+     */
+    private void stopSaving(CardDownload current, String status, Color color) {
+        if (download != current || stoppedStatus != null) {
+            return;
+        }
+        Console.log("Card data: stopped saving to " + current.file());
+        try {
+            current.close();
+        } catch (IOException e) {
+            status = "Could not finish " + current.file().getFileName() + ": " + reason(e);
+            color = ERROR_RED;
+        }
+        stoppedStatus = status;
+        stoppedColor = color;
+        showLogStatus(status + " Waiting for the X4 to finish sending…", color);
+        updateCardButtons();
+    }
+
     /** Closes the file being downloaded to and says how it ended. */
     private void finishDownload(DownloadEnd end) {
         CardDownload current = download;
         if (current == null) {
             return;
         }
+        String stopped = stoppedStatus;
         download = null;
+        stoppedStatus = null;
         downloadTimer.stop();
         cardProgress.setVisible(false);
         updateCardButtons();
         lineBuffer.setLength(0); // whatever is in it predates the download
 
+        if (stopped != null) {
+            showLogStatus(stopped, stoppedColor);
+            return;
+        }
         String name = current.file().getFileName().toString();
         long received = current.received();
         Console.log("Card data " + end + ": " + received + " of "
@@ -988,8 +1028,6 @@ public class X4DataPanel extends JPanel {
                         + " (" + bytes(received) + ")", STATUS_GREY);
                 logStatusLabel.setToolTipText(current.file().toString());
             }
-            case CANCELLED -> showLogStatus("Cancelled. Partial data saved to " + name
-                    + ". The X4 continues sending until complete.", STATUS_GREY);
             default -> showLogStatus("Download stopped at " + bytes(received)
                     + " of " + bytes(current.expected())
                     + ". Partial data saved to " + name + ".", ERROR_RED);
@@ -1002,9 +1040,8 @@ public class X4DataPanel extends JPanel {
             return; // already over
         }
         Console.log("Saving the card's data to " + failed.file() + " failed: " + e);
-        finishDownload(DownloadEnd.CANCELLED);
-        showLogStatus("Stopped: could not write " + failed.file().getFileName()
-                + ": " + reason(e), ERROR_RED);
+        stopSaving(failed, "Stopped: could not write " + failed.file().getFileName()
+                + ": " + reason(e) + ".", ERROR_RED);
     }
 
     /** A number of bytes in words, e.g. 20.0 kB. */

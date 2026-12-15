@@ -236,7 +236,12 @@ public class Harness {
         clickAndChoose(get, file);
         if (get.getText().equals("Cancel")) {
             int peak = 0; boolean shown = bar.isVisible();
-            if (cancelAfterMs >= 0) { Thread.sleep(cancelAfterMs); peak = bar.getValue(); SwingUtilities.invokeAndWait(get::doClick); }
+            if (cancelAfterMs >= 0) {
+                Thread.sleep(cancelAfterMs); peak = bar.getValue(); SwingUtilities.invokeAndWait(get::doClick);
+                Thread.sleep(300);
+                System.out.println("HARNESS card just cancelled: status=[" + status.getText() + "] button enabled=" + get.isEnabled()
+                        + " file=" + file.length() + " bytes; fields " + dataFields(dp));
+            }
             while (get.getText().equals("Cancel") && System.currentTimeMillis() - t0 < 60000) { peak = Math.max(peak, bar.getValue()); Thread.sleep(50); }
             System.out.println("HARNESS card get: bar shown=" + shown + " reached " + peak + "% now shown=" + bar.isVisible());
         }
