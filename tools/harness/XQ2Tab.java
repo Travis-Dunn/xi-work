@@ -132,6 +132,21 @@ public class XQ2Tab {
             Harness.clickAndChoose(Harness.button((Container) dp, "Load Coefficients From File"), new java.io.File(cal));
             System.out.println("HARNESS XQ2 after loading coefficients " + screen(dp));
         }
+        if (System.getenv("UNPLUG") != null) {
+            // Kill the fake XQ2, as close as a pseudo-terminal gets to a
+            // cable being pulled out, and see what is shown.
+            new ProcessBuilder("kill", System.getenv("FAKEPID")).start().waitFor();
+            Thread.sleep(3000);
+            System.out.println("HARNESS XQ2 unplugged, 3 s on: button=[" + connect.getText() + "] " + screen(dp));
+            if (connect.getText().equals("Disconnect")) {
+                // Not noticed while idle; an action must notice it.
+                SwingUtilities.invokeAndWait(Harness.button((Container) dp, "Configure XQ2")::doClick);
+                Thread.sleep(4000);
+                System.out.println("HARNESS XQ2 unplugged, after Configure XQ2: button=[" + connect.getText() + "] " + screen(dp));
+            }
+            Harness.dialogs();
+            System.exit(0);
+        }
         actions(dp, out);
         java.util.List<String> texts = new ArrayList<>();
         System.out.println("HARNESS XQ2 activity " + sent);

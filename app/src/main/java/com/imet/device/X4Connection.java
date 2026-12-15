@@ -62,6 +62,9 @@ public class X4Connection implements AutoCloseable {
     /** Device plugin that verifies the device once the port is open. */
     private final PluginTest plugin;
 
+    /** Notices the port going away under the connection. */
+    private final PortLoss loss = new PortLoss("J1");
+
     /**
      * The device's configuration as read by {@link #readSettings}; null
      * until then and after a disconnect.
@@ -115,7 +118,9 @@ public class X4Connection implements AutoCloseable {
         // The port is open. Start the reader before anything else reads:
         // from here on it is the only reader, and the plugin's transport
         // gets its bytes from it.
-        transport = new SerialPortTransport(port, "J1");
+        SerialPortTransport opened = new SerialPortTransport(port, "J1");
+        transport = opened;
+        opened.setWriteFailureListener(why -> lost(opened, why));
         transport.setWriteListener(data -> {
             for (Consumer<byte[]> listener : sendListeners) {
                 listener.accept(data);
@@ -144,6 +149,23 @@ public class X4Connection implements AutoCloseable {
         }
 
         this.serialPort = port;
+    }
+
+    /**
+     * @param listener called once if the port stops working while
+     *                 connected (its cable was pulled out). It runs on
+     *                 the reader thread or whichever thread was sending,
+     *                 so a Swing listener must hand over to the EDT. Set
+     *                 it before {@link #connect}. The port is still held
+     *                 then: call {@link #disconnect} to release it.
+     */
+    public void setLostListener(Runnable listener) {
+        loss.setListener(listener);
+    }
+
+    /** Returns {@code true} once the port has stopped working. */
+    public boolean isLost() {
+        return loss.isLost();
     }
 
     /**
@@ -454,7 +476,12 @@ public class X4Connection implements AutoCloseable {
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
-                if (available <= 0) {
+                if (available < 0) {
+                    // jSSC's way of saying the port has gone.
+                    lost(transport, "the port no longer answers");
+                    break;
+                }
+                if (available == 0) {
                     Thread.sleep(POLL_INTERVAL_MS);
                     continue;
                 }
@@ -473,9 +500,20 @@ public class X4Connection implements AutoCloseable {
             // stopReader() asked us to stop.
         } catch (SerialPortException e) {
             Console.log("J1 reader stopped: " + e.getExceptionType());
+            lost(transport, "reading failed: " + e.getExceptionType());
             return;
         }
         Console.log("J1 reader stopped");
+    }
+
+    /**
+     * The port has stopped working. Ends the plugin's transport, so that
+     * a call waiting on the device fails now rather than at its timeout,
+     * and tells the lost listener.
+     */
+    private void lost(SerialPortTransport transport, String why) {
+        transport.close();
+        loss.report(why);
     }
 
     /** Best-effort port close; swallows exceptions. */

@@ -396,6 +396,26 @@ public class Harness {
             if (System.getenv("LOG") != null) logging(dp, out, tag);
             if (System.getenv("CARD") != null) card(dp, cp, out, tag, System.getenv("CARD"));
             shot(frame.getContentPane(), out + "/" + tag + "-data.png");
+            if (System.getenv("UNPLUG") != null) {
+                // Kill the fake X4, which is as close as a pseudo-terminal
+                // gets to a cable being pulled out, and see what is shown.
+                JButton j1 = (JButton) get(hw, "j1ConnectButton");
+                new ProcessBuilder("kill", System.getenv("FAKEPID")).start().waitFor();
+                Thread.sleep(3000);
+                System.out.println("HARNESS unplugged, 3 s on: J1 button=[" + j1.getText() + "] connected=" + get(hw, "j1Connected"));
+                if (Boolean.TRUE.equals(get(hw, "j1Connected"))) {
+                    // Not noticed while idle; an action must notice it.
+                    SwingUtilities.invokeAndWait(() -> tab.showView("Configuration"));
+                    SwingUtilities.invokeAndWait(() -> { try { ((JSpinner) get(cp, "dpfSpinner")).setValue(2.0); ((JButton) get(cp, "configureButton")).doClick(); } catch (Exception e) { throw new RuntimeException(e); } });
+                    Thread.sleep(3000);
+                    System.out.println("HARNESS unplugged, after Configure X4: J1 button=[" + j1.getText() + "] connected=" + get(hw, "j1Connected"));
+                }
+                if (j3Port != null) System.out.println("HARNESS unplugged J3 connected=" + get(hw, "j3Connected"));
+                System.out.println("HARNESS unplugged config status=[" + ((JLabel) get(cp, "statusLabel")).getText() + "] Configure X4 enabled=" + ((JButton) get(cp, "configureButton")).isEnabled()
+                        + " data status=[" + ((JLabel) get(dp, "statusLabel")).getText() + "] erase enabled=" + ((JButton) get(dp, "eraseCardButton")).isEnabled());
+                dialogs();
+                System.exit(0);
+            }
             if (a.length > 3) {
                 // Send the device a command behind the app's back, as another
                 // program would, then see what the Data screen makes of it.

@@ -368,8 +368,15 @@ I checked the layout against XS on Windows; it looks good.
    jar, or jssc's `UnsatisfiedLinkError`) leaves the UI saying "connected".
    Related offer: warn at load time if the plugin jar's build version doesn't
    match the app's.
-7. **Unplugged cable.** The reader logs it and stops, but the UI still says
-   connected.
+7. **Unplugged cable.** Done 2026-12-15 (QA's note on #6), for J1, J3 and
+   the XQ2. jSSC doesn't announce a port that has gone: it reports -1
+   bytes waiting, and a write returns false. Both were being ignored
+   (the reader never did stop). Now either marks the connection lost
+   (`PortLoss`, `setLostListener`), and the Hardware screen does what
+   Disconnect does and shows "The connection to the X4 on COM8 was
+   lost". No automatic reconnect. Tried only by killing the fakes
+   (`UNPLUG=1` on both harness scripts); a real cable on Windows is still
+   to be tried.
 8. **J3** (#34) is read by the app directly, with no plugin involved:
    nothing is ever sent on J3, and its baud comes from the J1 settings. That
    sidesteps pluginBase's one-transport-per-device model rather than

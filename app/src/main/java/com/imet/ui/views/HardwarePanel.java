@@ -750,6 +750,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (sendListener != null) {
                     connection.addSendListener(sendListener);
                 }
+                connection.setLostListener(() -> SwingUtilities.invokeLater(
+                        () -> onJ1Lost(connection, selectedPort)));
                 try {
                     connection.connect(selectedPort);
 
@@ -767,6 +769,12 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     // attempt finds the port busy.
                     connection.disconnect();
                     errorMessage = e.getMessage();
+                }
+                if (openedConnection != null && openedConnection.isLost()) {
+                    // The cable came out while the settings were read.
+                    openedConnection.disconnect();
+                    openedConnection = null;
+                    errorMessage = lostMessage("X4", selectedPort);
                 }
                 return null;
             }
@@ -814,6 +822,46 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 }
             }
         }.execute();
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
+    //  A connection lost (its cable pulled out)
+    // ────────────────────────────────────────────────────────────────────────
+
+    private static String lostMessage(String what, String port) {
+        return "The connection to the " + what + " on " + port + " was lost.<br><br>"
+                + "Check the cable, then click Connect.";
+    }
+
+    /**
+     * Called on the EDT when J1's port has stopped working. Does what
+     * Disconnect does, which takes J3 down too and tells the other
+     * screens, then says why. Reconnecting is left to the user.
+     */
+    private void onJ1Lost(X4Connection lost, String port) {
+        if (closed || lost != j1Connection) {
+            return; // already disconnected, or not yet shown as connected
+        }
+        onJ1Connect(); // the Disconnect path
+        showErrorNotice(lostMessage("X4", port));
+    }
+
+    /** As {@link #onJ1Lost}, for J3 alone; J1 stays connected. */
+    private void onJ3Lost(J3Connection lost, String port) {
+        if (closed || lost != j3Connection) {
+            return;
+        }
+        forceDisconnectJ3();
+        showErrorNotice(lostMessage("X4's J3", port));
+    }
+
+    /** As {@link #onJ1Lost}, for the XQ2. */
+    private void onXQ2Lost(XQ2Connection lost, String port) {
+        if (closed || lost != xq2Connection) {
+            return;
+        }
+        onXQ2Connect(); // the Disconnect path
+        showErrorNotice(lostMessage("XQ2", port));
     }
 
     /**
@@ -944,6 +992,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             protected Void doInBackground() {
                 try {
                     J3Connection connection = new J3Connection();
+                    connection.setLostListener(() -> SwingUtilities.invokeLater(
+                            () -> onJ3Lost(connection, selectedPort)));
                     connection.connect(selectedPort, finalBaudRate);
                     opened = connection;
                 } catch (Exception e) {
@@ -1057,6 +1107,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (sendListener != null) {
                     connection.addSendListener(sendListener);
                 }
+                connection.setLostListener(() -> SwingUtilities.invokeLater(
+                        () -> onXQ2Lost(connection, selectedPort)));
                 try {
                     connection.connect(selectedPort);
                     settings = connection.readSettings();
@@ -1065,6 +1117,12 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     Console.log("XQ2 connect failed: " + e);
                     connection.disconnect();
                     errorMessage = e.getMessage();
+                }
+                if (opened != null && opened.isLost()) {
+                    // The cable came out while the settings were read.
+                    opened.disconnect();
+                    opened = null;
+                    errorMessage = lostMessage("XQ2", selectedPort);
                 }
                 return null;
             }
