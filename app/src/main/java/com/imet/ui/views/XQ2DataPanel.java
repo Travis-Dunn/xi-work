@@ -520,7 +520,7 @@ public class XQ2DataPanel extends JPanel {
             coefficientFields[i].setText(calibration.coefficients().get(i));
             coefficientFields[i].setCaretPosition(0);
         }
-        showStatus("Loaded " + name + ". Not yet written to the XQ2.", STATUS_GREY);
+        showStatus("Loaded " + name + ". Click Configure XQ2 to apply.", STATUS_GREY);
     }
 
     // ────────────────────────────────────────────────────────────────────────
@@ -598,7 +598,7 @@ public class XQ2DataPanel extends JPanel {
                     streamToggle.setSelected(streamWanted);
                 } else {
                     // What was entered stays, to be corrected or sent again.
-                    showStatus("The XQ2 does not have these as set here: "
+                    showStatus("The XQ2 did not accept: "
                             + String.join(", ", refused), ERROR_RED);
                 }
                 refreshMemory();
@@ -769,7 +769,7 @@ public class XQ2DataPanel extends JPanel {
                 }
                 if (packets < 0) {
                     setBusy(false);
-                    showStatus("The XQ2 did not say how much is in its memory", ERROR_RED);
+                    showStatus("The XQ2 did not report its packet count", ERROR_RED);
                 } else if (packets == 0) {
                     setBusy(false);
                     showStatus("The memory is empty", STATUS_GREY);
@@ -908,13 +908,13 @@ public class XQ2DataPanel extends JPanel {
         try {
             current.close();
             if (current.state() == XQ2MemoryDownload.State.NOTHING_RECEIVED) {
-                showStatus("The XQ2 did not send its memory", ERROR_RED);
+                showStatus("The XQ2 sent no memory data", ERROR_RED);
             } else if (downloadCancelled) {
-                showStatus("Cancelled. The first " + packets + " packets are in " + name,
+                showStatus("Cancelled. " + packets + " packets saved to " + name,
                         STATUS_GREY);
             } else if (packets < current.expected() || current.leftoverBytes() != 0) {
-                showStatus("The XQ2 stopped at " + packets + " of " + current.expected()
-                        + " packets. What arrived is in " + name, ERROR_RED);
+                showStatus("Download stopped at " + packets + " of " + current.expected()
+                    + " packets. Partial data saved to " + name, ERROR_RED);
             } else {
                 showStatus("Saved " + packets + " packets to " + name, STATUS_GREY);
             }
@@ -961,8 +961,8 @@ public class XQ2DataPanel extends JPanel {
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
-                "Erase Memory irreversibly deletes the data stored on the XQ2.\n"
-                        + "It takes about a minute, during which the XQ2 sends no data.",
+                "Erase Memory permanently deletes the data stored on the XQ2.\n"
+                + "The erase takes about a minute; the XQ2 sends no data during it.",
                 "Erase Memory", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.OK_OPTION || connection != conn || busy) {
             return;
@@ -993,7 +993,7 @@ public class XQ2DataPanel extends JPanel {
                         && Long.parseLong(packets.trim()) < 30) {
                     showStatus("Memory erased", STATUS_GREY);
                 } else {
-                    showStatus("The XQ2 did not say the memory was erased", ERROR_RED);
+                    showStatus("The XQ2 did not confirm the erase", ERROR_RED);
                 }
                 refreshMemory();
             }

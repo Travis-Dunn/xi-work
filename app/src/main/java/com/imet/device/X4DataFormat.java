@@ -92,10 +92,10 @@ public final class X4DataFormat {
         try {
             mask = Integer.parseInt(cbd.substring(2).trim());
         } catch (RuntimeException e) {
-            return unusable("The X4's board data format (" + cbd + ") is not understood");
+            return unusable("The X4's board data format (" + cbd + ") is not supported");
         }
         if (mask < 0 || mask >= (1 << BOARD_COLUMNS)) {
-            return unusable("The X4's board data format (" + cbd + ") is not understood");
+            return unusable("The X4's board data format (" + cbd + ") is not supported");
         }
         String delimiter = cbd.substring(1, 2);
 

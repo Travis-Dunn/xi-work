@@ -101,7 +101,7 @@ class SerialPortTransport implements PluginTransport {
             if (!port.writeBytes(data)) {
                 Console.log(label + " plugin TX failed");
                 writeFailed("a write failed");
-                throw new IOException("Serial error: the port did not take the bytes.");
+                throw new IOException("Serial error: write failed.");
             }
             java.util.function.Consumer<byte[]> listener = writeListener;
             if (listener != null) {

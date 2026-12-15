@@ -719,7 +719,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         // ── Connect path ──
         String selectedPort = (String) j1ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
-            showErrorNotice("Please select a COM port first.");
+            showErrorNotice("Select a COM port.");
             return;
         }
 
@@ -875,9 +875,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     private String applyJ3Baud(String baud) {
         if (baud == null) {
             // No response to /CJ3? — warn but don't block the user.
-            return "Could not query the J3 baud rate from the device.<br><br>"
-                    + "The baud rate menu has been left as it was. "
-                    + "Please verify the baud rate before connecting J3.";
+            return "The device did not report its J3 baud rate.<br><br>"
+                    + "The baud rate menu is unchanged. "
+                    + "Verify the rate before connecting J3.";
         }
         for (String rate : J3_BAUD_RATES) {
             if (rate.equals(baud)) {
@@ -885,10 +885,10 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 return null;
             }
         }
-        return "Device reported an unrecognized J3 baud rate: \""
+        return "The device reported an unsupported J3 baud rate: \""
                 + baud + "\".<br><br>"
-                + "Supported rates are: 9600, 19200, 38400, 57600, 115200.<br>"
-                + "Please select the correct rate manually before connecting J3.";
+                + "Supported rates: 9600, 19200, 38400, 57600, 115200.<br>"
+                + "Select the correct rate before connecting J3.";
     }
 
     /**
@@ -901,9 +901,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         if (unread.isEmpty()) {
             return null;
         }
-        return "Could not read these settings from the device: "
+        return "The following settings could not be read: "
                 + String.join(", ", unread) + ".<br><br>"
-                + "Disconnect and connect J1 again to retry.";
+                + "Reconnect J1 to retry.";
     }
 
     /**
@@ -922,9 +922,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             int oldBaud = j3Connection.getBaudRate();
             forceDisconnectJ3();
             applyJ3Baud(baud);
-            showNotice("Notice", BUTTON_COLOR, "The X4's J3 baud rate changed from " + oldBaud + " to "
-                    + baud + ", so J3 was disconnected.<br><br>"
-                    + "Connect J3 again to use the new rate.");
+            showNotice("Notice", BUTTON_COLOR, "The J3 baud rate changed from " + oldBaud + " to "
+                    + baud + ". J3 was disconnected.<br><br>"
+                    + "Reconnect J3 to use the new rate.");
         } else if (!j3Connected) {
             applyJ3Baud(baud);
         }
@@ -951,7 +951,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      */
     private void onJ3Connect() {
         if (!j1Connected) {
-            showErrorNotice("J3 requires an active J1 connection first.");
+            showErrorNotice("Connect J1 before connecting J3.");
             return;
         }
 
@@ -964,7 +964,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         // ── Connect path ──
         String selectedPort = (String) j3ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
-            showErrorNotice("Please select a COM port for J3 first.");
+            showErrorNotice("Select a COM port for J3.");
             return;
         }
 
@@ -1082,7 +1082,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         // ── Connect path ──
         String selectedPort = (String) xq2ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
-            showErrorNotice("Please select a COM port first.");
+            showErrorNotice("Select a COM port.");
             return;
         }
 
@@ -1150,9 +1150,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (xq2ConnectionListener != null) xq2ConnectionListener.accept(xq2Connection);
 
                 if (!settings.isComplete()) {
-                    showErrorNotice("Could not read these settings from the device: "
+                    showErrorNotice("The following settings could not be read: "
                             + String.join(", ", settings.missing()) + ".<br><br>"
-                            + "Disconnect and connect again to retry.");
+                            + "Reconnect to retry.");
                 }
             }
         }.execute();
@@ -1193,16 +1193,14 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
         if (!hasLexicon && !hasPlugin) {
             sb.append("No lexicon or plugin was found. "
-                    + "Please place the lexicon file in the <b>\\lexicons</b> "
+                    + "Place the lexicon file in the <b>\\lexicons</b> "
                     + "directory and the plugin file in the <b>\\plugins</b> directory.");
         } else if (!hasLexicon) {
             sb.append("No lexicon file was found. "
-                    + "Please place the appropriate lexicon file in the "
-                    + "<b>\\lexicons</b> directory.");
+                    + "Place the lexicon file in the <b>\\lexicons</b> directory.");
         } else {
             sb.append("No plugin was found. "
-                    + "Please place the appropriate plugin file in the "
-                    + "<b>\\plugins</b> directory.");
+                    + "Place the plugin file in the <b>\\plugins</b> directory.");
         }
 
         sb.append("</body></html>");

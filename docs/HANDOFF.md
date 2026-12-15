@@ -238,6 +238,17 @@ skipping streamed data lines.
 9. `972abe8` App uses the plugin for the J3 baud and the Configuration fetch
 10. `4f91caf` `boardDataFormat`; lexicon return-token fixes
 
+## Wording (2026-12-15)
+
+The client asked for on-screen text (statuses, dialogs, tooltips) to be
+short and formal: no "Please", no chatty explanations, "did not confirm"
+rather than "did not say". All of it was reworded once to that standard;
+keep new text to it. The exception is the Restore Data Defaults info
+bubble, whose text is the SoW's (#22). QA's first report quotes some of
+the old wording.
+
+The window opens at 1500 × 950, or the screen's size if that is smaller.
+
 ## Graph tab (not in the SoW; a stretch goal agreed verbally, 2026-12-15)
 
 Opened from the three-dots menu ("Graph"); there can be several. It plots

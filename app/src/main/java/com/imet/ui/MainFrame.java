@@ -44,6 +44,10 @@ import java.util.Set;
  */
 public class MainFrame extends JFrame implements ResourceScannerListener {
 
+    /** The window's size at startup, where the screen allows it. */
+    private static final int DEFAULT_WIDTH = 1500;
+    private static final int DEFAULT_HEIGHT = 950;
+
     private final JTabbedPane tabbedPane;
     private int tabCounter = 0;
 
@@ -74,7 +78,11 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     public MainFrame() {
         super(AppInfo.WINDOW_TITLE);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1280, 720);
+        // Large enough for the Data and Graph screens without scrolling,
+        // but never larger than the screen has room for.
+        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getMaximumWindowBounds();
+        setSize(Math.min(DEFAULT_WIDTH, screen.width), Math.min(DEFAULT_HEIGHT, screen.height));
         setMinimumSize(new Dimension(800, 500));
         setLocationRelativeTo(null);
 
@@ -86,9 +94,9 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                     : (loaded == Loader.NO_LEXICONS_DIR) ? "lexicons" : null;
             ErrorHandler.ShowDialog("Error", "Error", (missing == null)
                     ? "The device plugins could not be loaded."
-                    : "The " + missing + " folder was not found, so no device"
-                    + " can be used.<br><br>It belongs next to xi-app.jar, in "
-                    + com.imet.AppPaths.home() + ".");
+                    : "The " + missing + " folder was not found. No devices are"
+                    + " available.<br><br>Expected location: "
+                    + com.imet.AppPaths.home());
             consoleThread = null;
         } else {
             consoleThread = new Thread(this::tempCliTest, "imet-console");
@@ -353,7 +361,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         // ── Graph (not in the SoW): a tab that plots the devices' data ──
         JMenuItem graphItem = createMenuItem("Graph");
-        graphItem.setToolTipText("Open a tab that graphs the data of the connected devices");
+        graphItem.setToolTipText("Graph data from connected devices");
         graphItem.addActionListener(e -> addGraphTab());
         menu.add(graphItem);
 

@@ -271,7 +271,7 @@ public class GraphPanel extends JPanel {
      */
     public GraphSeries addSeries(String deviceName, String channelId) {
         if (series.size() >= PALETTE.length) {
-            showStatus("A graph takes up to " + PALETTE.length + " series.", ERROR_RED);
+            showStatus("Maximum of " + PALETTE.length + " series per graph.", ERROR_RED);
             return null;
         }
         DataFeed feed = DataFeeds.named(deviceName);
@@ -296,9 +296,8 @@ public class GraphPanel extends JPanel {
             try {
                 buffer = new SampleBuffer(capacity);
             } catch (OutOfMemoryError e) {
-                showStatus("There isn't the memory for another series of "
-                        + grouped(capacity) + " points. Keep fewer points per series"
-                        + " (under Memory).", ERROR_RED);
+                showStatus("Insufficient memory for another series of "
+                        + grouped(capacity) + " points. Reduce Points per series.", ERROR_RED);
                 return null;
             }
         }
@@ -372,10 +371,9 @@ public class GraphPanel extends JPanel {
         boolean devices = !DataFeeds.all().isEmpty();
         addSeriesButton.setEnabled(devices && series.size() < PALETTE.length);
         if (!devices) {
-            seriesHint.setText("<html>Connect a device in another tab, then add a series"
-                    + " for each value to graph.</html>");
+            seriesHint.setText("<html>Connect a device in another tab to add series.</html>");
         } else if (series.isEmpty()) {
-            seriesHint.setText("<html>Add a series for each value to graph.</html>");
+            seriesHint.setText("<html>Add a series to begin.</html>");
         } else {
             seriesHint.setText("");
         }
@@ -425,7 +423,7 @@ public class GraphPanel extends JPanel {
             remove.setContentAreaFilled(false);
             remove.setBorderPainted(false);
             remove.setFocusable(false);
-            remove.setToolTipText("Remove this series");
+            remove.setToolTipText("Remove series");
             remove.addActionListener(e -> removeSeries(s));
 
             // Three lines: color, device and remove; then the value; then
@@ -604,7 +602,7 @@ public class GraphPanel extends JPanel {
         pausedAtMs = System.currentTimeMillis();
         pauseButton.setText(paused ? "Resume" : "Pause");
         // Only the picture stops; points go on being collected.
-        showStatus(paused ? "Paused. Data is still being collected." : "", STATUS_GREY);
+        showStatus(paused ? "Paused. Data collection continues." : "", STATUS_GREY);
         viewChanged();
     }
 
@@ -617,7 +615,7 @@ public class GraphPanel extends JPanel {
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
-                "Clear discards the points collected so far, for every series.",
+                "Discard all collected points for every series?",
                 "Clear", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.OK_OPTION) {
             return;
@@ -653,10 +651,10 @@ public class GraphPanel extends JPanel {
         } catch (OutOfMemoryError e) {
             resized.clear();
             long needed = (long) points * SampleBuffer.BYTES_PER_POINT * Math.max(1, series.size());
-            showStatus("There isn't enough memory to keep " + grouped(points)
-                    + " points per series (" + megabytes(needed) + "; the app can use "
-                    + megabytes(Runtime.getRuntime().maxMemory()) + " in all)."
-                    + " Try a smaller number.", ERROR_RED);
+            showStatus("Insufficient memory for " + grouped(points)
+                    + " points per series (" + megabytes(needed) + " required, "
+                    + megabytes(Runtime.getRuntime().maxMemory()) + " available)."
+                    + " Enter a smaller value.", ERROR_RED);
             capacitySpinner.setValue(capacity);
             return false;
         }
@@ -667,7 +665,7 @@ public class GraphPanel extends JPanel {
         capacity = points;
         capacitySpinner.setValue(points);
         updateMemoryNote();
-        showStatus("Keeping " + grouped(points) + " points per series.", STATUS_GREY);
+        showStatus("Buffer set to " + grouped(points) + " points per series.", STATUS_GREY);
         dirty = true;
         return true;
     }
@@ -676,11 +674,12 @@ public class GraphPanel extends JPanel {
         int points = ((Number) capacitySpinner.getValue()).intValue();
         int count = Math.max(1, series.size());
         long bytes = (long) points * SampleBuffer.BYTES_PER_POINT * count;
-        String applied = (points == capacity) ? "" : " Click Apply to use it.";
-        memoryNote.setText("<html>Each series keeps its newest " + grouped(points)
-                + " points: " + duration(points) + " at one point a second. That takes "
-                + megabytes(bytes) + " for " + (count == 1 ? "one series" : count + " series")
-                + ", set aside when applied. Large sizes need a lot of memory." + applied + "</html>");
+        String applied = (points == capacity) ? "" : " Not yet applied.";
+        memoryNote.setText("<html>" + grouped(points) + " points per series: "
+                + duration(points) + " at 1 point/s, " + megabytes(bytes) + " for "
+                + (count == 1 ? "1 series" : count + " series")
+                + ". Memory is allocated on Apply; large values require substantial RAM."
+                + applied + "</html>");
     }
 
     private static String grouped(long number) {
@@ -859,7 +858,7 @@ public class GraphPanel extends JPanel {
         cursorLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         cursorLabel.setForeground(LABEL_TEXT);
         under.add(cursorLabel, BorderLayout.WEST);
-        JLabel hint = new JLabel("Drag: zoom    Ctrl+drag: move    Wheel: zoom");
+        JLabel hint = new JLabel("Drag: zoom    Ctrl+drag: pan    Wheel: zoom");
         hint.setFont(hint.getFont().deriveFont(Font.PLAIN, 11f));
         hint.setForeground(STATUS_GREY);
         under.add(hint, BorderLayout.EAST);
@@ -916,7 +915,7 @@ public class GraphPanel extends JPanel {
         zoomedLabel = new JLabel("zoomed");
         zoomedLabel.setFont(zoomedLabel.getFont().deriveFont(Font.ITALIC, 11f));
         zoomedLabel.setForeground(STATUS_GREY);
-        zoomedLabel.setToolTipText("The time axis is where you put it. Reset View follows the data again.");
+        zoomedLabel.setToolTipText("Time axis fixed by zoom. Reset View resumes following.");
         zoomedLabel.setVisible(false);
         JPanel windowRow = new JPanel(new BorderLayout(6, 0));
         windowRow.setBackground(CARD_BG);
@@ -938,9 +937,8 @@ public class GraphPanel extends JPanel {
         xControls = new AxisControls(chart.xAxis, false);
         xScalePanel.add(xControls.panel);
         toleranceSpinner = new JSpinner(new SpinnerNumberModel(2.0, 0.1, 3600.0, 0.5));
-        toleranceSpinner.setToolTipText("<html>Two devices never measure at the same instant."
-                + "<br>A point is paired with the other series' nearest in time,"
-                + "<br>if that is within this many seconds.</html>");
+        toleranceSpinner.setToolTipText(
+                "Maximum time difference, in seconds, between paired points.");
         toleranceSpinner.addChangeListener(e -> {
             toleranceMs = ((Number) toleranceSpinner.getValue()).doubleValue() * 1000;
             dirty = true;
@@ -991,7 +989,7 @@ public class GraphPanel extends JPanel {
         JComboBox<String> scaleCombo = new JComboBox<>(new String[] {
                 "As shown", "2× as shown", "3× as shown", "4× as shown"});
         scaleCombo.setSelectedIndex(imageScale - 1);
-        scaleCombo.setToolTipText("How many pixels a saved image has for each pixel on screen.");
+        scaleCombo.setToolTipText("Saved image resolution relative to the screen.");
         scaleCombo.addActionListener(e -> imageScale = scaleCombo.getSelectedIndex() + 1);
         side.add(labelled("Saved image size", scaleCombo));
 
@@ -1108,7 +1106,7 @@ public class GraphPanel extends JPanel {
             panel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
             autoBox.setSelected(true);
-            autoBox.setToolTipText("Size the axis to the data, with round numbers at its ends.");
+            autoBox.setToolTipText("Fit the axis limits to the data.");
             autoBox.addActionListener(e -> {
                 settings.auto = autoBox.isSelected();
                 viewChanged();
@@ -1141,7 +1139,7 @@ public class GraphPanel extends JPanel {
             boxes.add(invertBox);
             panel.add(leftAligned(boxes));
 
-            titleField.setToolTipText("Leave empty for a title made from the series on the axis.");
+            titleField.setToolTipText("Leave empty for an automatic title.");
             onEdit(titleField, () -> {
                 settings.title = titleField.getText().trim();
                 dirty = true;
@@ -1164,17 +1162,17 @@ public class GraphPanel extends JPanel {
                 min = Double.parseDouble(minField.getText().trim());
                 max = Double.parseDouble(maxField.getText().trim());
             } catch (NumberFormatException e) {
-                showStatus("An axis's limits must be numbers.", ERROR_RED);
+                showStatus("Axis limits must be numeric.", ERROR_RED);
                 show(settings);
                 return;
             }
             if (!(max > min) || !Double.isFinite(min) || !Double.isFinite(max)) {
-                showStatus("An axis must run from a lower number to a higher one.", ERROR_RED);
+                showStatus("The lower limit must be less than the upper limit.", ERROR_RED);
                 show(settings);
                 return;
             }
             if (settings.log && min <= 0) {
-                showStatus("A logarithmic axis must start above zero.", ERROR_RED);
+                showStatus("A logarithmic axis requires limits above zero.", ERROR_RED);
                 show(settings);
                 return;
             }

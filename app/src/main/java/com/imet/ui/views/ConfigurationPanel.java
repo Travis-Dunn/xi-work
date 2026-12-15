@@ -280,7 +280,7 @@ public class ConfigurationPanel extends JPanel {
         configureButton.setEnabled(free);
         restoreButton.setEnabled(free);
         String why = (connection != null && cardBusy)
-                ? "Wait for the card to finish (see the Data screen)" : null;
+                ? "Unavailable during a card operation" : null;
         configureButton.setToolTipText(why);
         restoreButton.setToolTipText(why);
     }
@@ -476,15 +476,13 @@ public class ConfigurationPanel extends JPanel {
                     if (now != null) {
                         applySettings(now);
                     }
-                    showError("The X4 did not take these defaults "
-                            + "(click Restore Data Defaults to try again): "
-                            + String.join(", ", refused));
+                    showError("The X4 did not accept: " + String.join(", ", refused)
+                            + ". Click Restore Data Defaults to retry.");
                 } else {
                     // Leave what the user entered on screen so it can be
                     // corrected or sent again.
-                    showError("The X4 does not have these as set here "
-                            + "(click Configure X4 to try again): "
-                            + String.join(", ", refused));
+                    showError("The X4 did not accept: " + String.join(", ", refused)
+                            + ". Click Configure X4 to retry.");
                 }
                 if (settingsListener != null && now != null) {
                     settingsListener.accept(now);
@@ -514,15 +512,15 @@ public class ConfigurationPanel extends JPanel {
         // are kept by asking for the ones the X4 already has.
         X4Settings held = conn.getSettings();
         if (held == null || !held.isComplete()) {
-            showError("Not all of the X4's settings could be read, so its "
-                    + "defaults can't be restored. Reconnect J1 and try again.");
+            showError("The X4's settings were not fully read. "
+                    + "Reconnect J1 before restoring defaults.");
             return;
         }
 
         int answer = JOptionPane.showConfirmDialog(this,
                 "<html><body style='width:320px;'>" + RESTORE_INFO
-                        + "<br><br>This is written to the X4 straight away. "
-                        + "The serial number and pressure bias are not changed."
+                        + "<br><br>The change is written to the X4 immediately. "
+                        + "The serial number and pressure bias are not affected."
                         + "</body></html>",
                 "Restore Data Defaults", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE);
@@ -597,7 +595,7 @@ public class ConfigurationPanel extends JPanel {
             X4Settings.Port setting = loaded.port(port);
             if (setting != null
                     && !hasItem(portCombos.get(port), sensorItem(setting.sensorId()))) {
-                showError(name + " was not loaded. J" + port + " can't be set to the "
+                showError(name + " was not loaded: J" + port + " does not support the "
                         + sensorItem(setting.sensorId()) + ".");
                 return;
             }
@@ -622,14 +620,13 @@ public class ConfigurationPanel extends JPanel {
             }
         }
         if (replaced.isEmpty()) {
-            statusLabel.setText("Loaded " + name
-                    + ". Click Configure X4 to write it to the X4.");
+            statusLabel.setText("Loaded " + name + ". Click Configure X4 to apply.");
             statusLabel.setForeground(STATUS_GREY);
         } else {
             statusLabel.setText("Loaded " + name + ". Its "
                     + String.join(" and ", replaced)
                     + (replaced.size() == 1 ? " differs" : " differ")
-                    + " from this X4's; Configure X4 will replace this X4's.");
+                    + " from the connected X4's; Configure X4 will overwrite it.");
             statusLabel.setForeground(WARNING_ORANGE);
         }
     }
@@ -674,7 +671,7 @@ public class ConfigurationPanel extends JPanel {
         }
         clearErrorMarks();
         statusLabel.setText("Loaded " + name + " for J" + port
-                + ". Click Configure X4 to write it to the X4.");
+                + ". Click Configure X4 to apply.");
         statusLabel.setForeground(STATUS_GREY);
     }
 
@@ -725,13 +722,13 @@ public class ConfigurationPanel extends JPanel {
     /** A file error in words; these exceptions' own messages are just the path. */
     private static String reason(IOException e) {
         if (e instanceof java.nio.file.NoSuchFileException) {
-            return "the file or folder does not exist";
+            return "file or folder not found";
         }
         if (e instanceof java.nio.file.AccessDeniedException) {
             return "permission denied";
         }
         if (e instanceof java.nio.charset.CharacterCodingException) {
-            return "it is not a text file";
+            return "not a text file";
         }
         return (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
     }
@@ -1034,15 +1031,13 @@ public class ConfigurationPanel extends JPanel {
             load.addActionListener(e -> onLoadCalibration(port));
             area.add(createFieldColumn(" ", load));
             area.add(createFieldColumn(" ", createInfoIcon(
-                    "The AT serial number and TCal values come from the "
-                            + "temperature sensor's calibration file "
-                            + "(for example 112804_AT.tcal). Load from File "
-                            + "fills them in.")));
+                    "The AT serial number and TCal values are listed in the "
+                            + "sensor's calibration file (e.g. 112804_AT.tcal). "
+                            + "Use Load from File to enter them.")));
         } else if (HUMIDITY.equals(sensor)) {
             area.add(createFieldColumn("I2C Address", fields.i2c()));
             area.add(createFieldColumn(" ", createInfoIcon(
-                    "The humidity sensor's I2C address is 0x28 unless "
-                            + "InterMet has said otherwise.")));
+                    "The default I2C address of the humidity sensor is 0x28.")));
         }
 
         area.revalidate();

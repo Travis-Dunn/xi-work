@@ -522,10 +522,10 @@ public class X4DataPanel extends JPanel {
         if (line == null) {
             unmatchedLines++;
             if (unmatchedLines == UNMATCHED_LINES_BEFORE_ERROR) {
-                showStatus("Data doesn't match the X4's settings ("
-                        + format.countColumns(text) + " values on a line, "
+                showStatus("Data does not match the X4's settings ("
+                        + format.countColumns(text) + " values per line, "
                         + format.columnCount() + " expected). "
-                        + "Reconnect J1 to read the settings again.", ERROR_RED);
+                        + "Reconnect J1 to reread the settings.", ERROR_RED);
                 // The values on screen are no longer what the X4 is sending.
                 clearFields();
             }
@@ -752,7 +752,7 @@ public class X4DataPanel extends JPanel {
         getFromCardButton.setEnabled(free);
         getFromCardButton.setText(download != null ? "Cancel" : "Get from Card");
         String why = (connected && configuring)
-                ? "Wait for the X4 to be configured" : null;
+                ? "Unavailable while the X4 is being configured" : null;
         eraseCardButton.setToolTipText(why);
         getFromCardButton.setToolTipText(why);
 
@@ -799,8 +799,8 @@ public class X4DataPanel extends JPanel {
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
-                "Erase Card irreversibly deletes the data on the X4's microSD card.\n"
-                        + "If data publishing is on, it is paused for a few seconds meanwhile.",
+                "Erase Card permanently deletes the data on the X4's microSD card.\n"
+                        + "Data publishing, if on, is paused briefly during the erase.",
                 "Erase Card", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.OK_OPTION || connection != conn || cardBusy
@@ -835,15 +835,15 @@ public class X4DataPanel extends JPanel {
                 String text = switch (result.erase()) {
                     case ERASED -> "Card erased";
                     case NO_CARD -> "Card not detected";
-                    case PUBLISHING_ON -> "Card not erased: the X4 did not"
-                            + " turn data publishing off";
-                    case NO_REPLY -> "The X4 did not say the card was erased";
+                    case PUBLISHING_ON -> "Card not erased: data publishing could not"
+                            + " be turned off";
+                    case NO_REPLY -> "The X4 did not confirm the erase";
                 };
                 if (result.publishingLeftOff()) {
                     // Configure X4 reads the X4 before it writes, so it
                     // finds publishing off and turns it on.
-                    showLogStatus(text + ". Data publishing may still be off:"
-                            + " click Configure X4 with Data on", ERROR_RED);
+                    showLogStatus(text + ". Data publishing may be off:"
+                            + " set Data on and click Configure X4", ERROR_RED);
                 } else if (result.erase() == X4Connection.CardErase.ERASED) {
                     showLogStatus(text, STATUS_GREY);
                 } else {
@@ -892,11 +892,11 @@ public class X4DataPanel extends JPanel {
                     size = null;
                 }
                 if (size == null) {
-                    showLogStatus("The X4 did not say what is on the card", ERROR_RED);
+                    showLogStatus("The X4 did not report the card's data size", ERROR_RED);
                 } else if (size < 0) {
                     showLogStatus("Card not detected", ERROR_RED);
                 } else if (size == 0) {
-                    showLogStatus("There is no data on the card", STATUS_GREY);
+                    showLogStatus("The card is empty", STATUS_GREY);
                 } else {
                     showLogStatus("", STATUS_GREY);
                     Path file = chooseSaveFile("Get from Card", "X4_card_"
@@ -925,7 +925,7 @@ public class X4DataPanel extends JPanel {
         cardProgress.setString("0%");
         cardProgress.setVisible(true);
         updateCardButtons();
-        showLogStatus("Getting " + bytes(size) + " from the card into "
+        showLogStatus("Downloading " + bytes(size) + " to "
                 + file.getFileName(), STATUS_GREY);
         logStatusLabel.setToolTipText(file.toString());
         downloadTimer.start();
@@ -984,15 +984,15 @@ public class X4DataPanel extends JPanel {
         }
         switch (end) {
             case COMPLETE -> {
-                showLogStatus("Saved the card's data to " + name
+                showLogStatus("Card data saved to " + name
                         + " (" + bytes(received) + ")", STATUS_GREY);
                 logStatusLabel.setToolTipText(current.file().toString());
             }
-            case CANCELLED -> showLogStatus("Cancelled. What arrived is in " + name
-                    + ". The X4 goes on sending until it has finished.", STATUS_GREY);
-            default -> showLogStatus("The card's data stopped at " + bytes(received)
+            case CANCELLED -> showLogStatus("Cancelled. Partial data saved to " + name
+                    + ". The X4 continues sending until complete.", STATUS_GREY);
+            default -> showLogStatus("Download stopped at " + bytes(received)
                     + " of " + bytes(current.expected())
-                    + ". What arrived is in " + name + ".", ERROR_RED);
+                    + ". Partial data saved to " + name + ".", ERROR_RED);
         }
     }
 
@@ -1021,7 +1021,7 @@ public class X4DataPanel extends JPanel {
     /** A file error in words; these exceptions' own messages are just the path. */
     private static String reason(IOException e) {
         if (e instanceof java.nio.file.NoSuchFileException) {
-            return "the folder does not exist";
+            return "folder not found";
         }
         if (e instanceof java.nio.file.AccessDeniedException) {
             return "permission denied";
