@@ -1,6 +1,6 @@
 {
 	"lexiconSpecificationVersion":"0.2.0",
-	"lexiconVersion":"0.3.0",
+	"lexiconVersion":"0.4.0",
 	"deviceName":"iMet-X4 J1",
 	"deviceID":2,
 	"pluginFileName":"X4Plugin.jar",
@@ -277,7 +277,7 @@
 				"argument_c_len":0
 			},
 			"messagePanelClass":"...",
-			"implementationNote":"/ERD command. No argument required. Both forms erase and wait for the device to finish. The query also reports the device's answer: 1=Complete, 0=Card not detected."
+			"implementationNote":"/ERD command. No argument required. Both forms send the erase and wait for the device's answer. The query also reports that answer: 1=Complete, 0=Card not detected, 2=Refused because data publishing is on (nothing is erased; turn it off with toggleDataPublishing first)."
 		},
 		{
 			"messageName":"getSDCardData",

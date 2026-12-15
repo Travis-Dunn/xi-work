@@ -103,14 +103,17 @@ skipping streamed data lines.
   - query only: `sdCardDataSize` (/GET?, bytes in log.dat, or -1)
   - query + command: `eraseSDCardData` (/ERD). Both wait for the X4's
     answer (up to 30 s); the query returns 1 for "Complete", 0 for "Card
-    not detected".
+    not detected", 2 for "Data publishing must be turned OFF before card
+    can be erased..." (a real X4 refuses while publishing; QA,
+    2026-12-02; not in the manual).
   - command only: `getSDCardData` (/GET). It only starts the X4 sending;
     the app reads what follows from J1 itself.
   - parameterized + command: `configurePortToEmpty` / `AirThermistor` /
     `HYT271` / `SerialForward` for ports 4–9. The queries return the values
     the lexicon lists; the trailing bitmask is NOT returned. The commands
     take the port, then those same values, and always send a bitmask of 0.
-- **Lexicon** (`lexiconVersion` 0.3.0, 23 messages): 0.3.0 added
+- **Lexicon** (`lexiconVersion` 0.4.0, 23 messages): 0.4.0 added
+  `eraseSDCardData`'s third answer, 2 (refused, publishing is on). 0.3.0 added
   `sdCardDataSize`, gave `eraseSDCardData` a query form, and turned
   `getSDCardData` from a query into a command (my changes, not yet put to
   the client). 0.2.0 added `j3BaudRate` and

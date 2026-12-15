@@ -223,10 +223,18 @@ class FakeX4:
             self.reply("RST")
             self.started = time.time()
         elif upper == "ERD":
+            # A real X4 says "Erasing Data..." first, and refuses while
+            # data publishing is on (QA, 2026-12-02). Which it checks
+            # first, the card or publishing, is a guess.
             if self.args.card_bytes < 0:
                 self.reply("Card not detected")
+            elif self.settings["TDP"] == "ON":
+                self.reply("Erasing Data...")
+                self.reply("Data publishing must be turned OFF "
+                           "before card can be erased...")
             else:
                 self.card = b""
+                self.reply("Erasing Data...")
                 self.reply("Complete")
         elif upper == "GET?":
             self.reply("GET=%d" % (len(self.card)
