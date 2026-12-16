@@ -495,8 +495,6 @@ public class ConfigurationPanel extends JPanel {
         }.execute();
     }
 
-    //  Restore Data Defaults (#22)
-
     /**
      * Asks first, then writes the data defaults to the X4.  Unlike the
      * rest of this screen it doesn't wait for Configure X4, so it must not
@@ -535,8 +533,6 @@ public class ConfigurationPanel extends JPanel {
                 X4Settings.dataDefaults(held.serialNumber(), held.pressureBias()),
                 "Restoring data defaults\u2026", true);
     }
-
-    //  Load from File, Save to File (#24, #25)
 
     /**
      * Saves the settings on screen to a text file (#25).  This is the
@@ -821,7 +817,7 @@ public class ConfigurationPanel extends JPanel {
         }
     }
 
-    //  Errors (#6): red text by the heading, red outline on the field
+    // Errors (#6): red text by the heading, red outline on the field.
 
     /** Fields currently outlined in red. */
     private final List<JComponent> errorMarks = new ArrayList<>();
@@ -845,8 +841,6 @@ public class ConfigurationPanel extends JPanel {
         statusLabel.setForeground(ERROR_RED);
     }
 
-    //  Product image
-
     private JPanel createImagePanel() {
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBackground(CARD_BG);
@@ -867,8 +861,6 @@ public class ConfigurationPanel extends JPanel {
         panel.add(imageLabel, BorderLayout.NORTH);
         return panel;
     }
-
-    //  Settings area (board row + port rows)
 
     private JPanel createSettingsPanel() {
         JPanel panel = new JPanel();
@@ -1029,8 +1021,6 @@ public class ConfigurationPanel extends JPanel {
         return icon;
     }
 
-    //  Toggle switch
-
     private JToggleButton createToggleSwitch() {
         JToggleButton toggle = new JToggleButton() {
             @Override
@@ -1060,8 +1050,6 @@ public class ConfigurationPanel extends JPanel {
         toggle.setOpaque(false);
         return toggle;
     }
-
-    //  Bottom button bar
 
     private JPanel createButtonBar() {
         JPanel bar = new JPanel(new BorderLayout());
@@ -1105,8 +1093,6 @@ public class ConfigurationPanel extends JPanel {
             "Data Publishing Freq. must be a number from 0 to 9.99.";
     private static final String CPB_RULE =
             "Pressure Bias must be a number from -99999.99 to 99999.99.";
-
-    //  Helpers
 
     private JPanel createFieldColumn(String labelText, JComponent field) {
         JPanel col = new JPanel();
