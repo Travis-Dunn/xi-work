@@ -171,6 +171,9 @@ public class X4DataPanel extends JPanel {
     /** True while the X4 is being asked to erase, or for the card's size. */
     private boolean cardBusy;
 
+    /** True while the X4 is erasing its card, with data publishing paused for it. */
+    private boolean erasing;
+
     /** True while the Configuration screen is writing to the X4. */
     private boolean configuring;
 
@@ -366,6 +369,7 @@ public class X4DataPanel extends JPanel {
                 finishDownload(DownloadEnd.STOPPED_EARLY);
             }
             cardBusy = false;
+            erasing = false;
         }
         connection = conn;
         if (conn != null) {
@@ -775,6 +779,20 @@ public class X4DataPanel extends JPanel {
     }
 
     /**
+     * @return what is being done with the X4 here that should not be cut
+     *         short, as a sentence; {@code null} if nothing is
+     */
+    public String activity() {
+        if (erasing) {
+            return "The X4's card is being erased, with data publishing paused.";
+        }
+        if (download != null && stoppedStatus == null) {
+            return "Card data is being saved.";
+        }
+        return null;
+    }
+
+    /**
      * @param listener called on the EDT with true when an erase or a
      *                 download starts, and false when it is over. Nothing
      *                 else should be sent to the X4 in between: it is
@@ -818,6 +836,7 @@ public class X4DataPanel extends JPanel {
         }
 
         cardBusy = true;
+        erasing = true;
         updateCardButtons();
         showLogStatus("Erasing the card\u2026", BUTTON_COLOR);
 
@@ -829,6 +848,7 @@ public class X4DataPanel extends JPanel {
 
             @Override
             protected void done() {
+                erasing = false;
                 if (connection != conn) {
                     return; // disconnected meanwhile
                 }
@@ -990,7 +1010,7 @@ public class X4DataPanel extends JPanel {
         }
         stoppedStatus = status;
         stoppedColor = color;
-        showLogStatus(status + " Waiting for the X4 to finish sending…", color);
+        showLogStatus(status + " Waiting for the X4 to finish sending\u2026", color);
         updateCardButtons();
     }
 

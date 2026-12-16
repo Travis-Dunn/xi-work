@@ -229,6 +229,10 @@ public class ConfigurationPanel extends JPanel {
         this.connection = conn;
         // A write still running belongs to the old connection.
         setWriting(false);
+        if (conn != null) {
+            // Nothing of the last X4's stays to be written to this one.
+            clearForm();
+        }
         X4Settings settings = (conn != null) ? conn.getSettings() : null;
         if (settings != null) {
             applySettings(settings);
@@ -266,6 +270,14 @@ public class ConfigurationPanel extends JPanel {
         updateWriteButtons();
     }
 
+    /**
+     * @return what is being done to the X4 here that should not be cut
+     *         short, as a sentence; {@code null} if nothing is
+     */
+    public String activity() {
+        return writing ? "Settings are being written to the X4." : null;
+    }
+
     private void setWriting(boolean writing) {
         boolean changed = this.writing != writing;
         this.writing = writing;
@@ -289,6 +301,24 @@ public class ConfigurationPanel extends JPanel {
     // ────────────────────────────────────────────────────────────────────────
     //  Settings from the device
     // ────────────────────────────────────────────────────────────────────────
+
+    /** Empties every field, including those of sensors not selected. */
+    private void clearForm() {
+        srnField.setText("");
+        dpfSpinner.setValue(0.0);
+        cpbSpinner.setValue(0.0);
+        for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
+            SensorFields fields = sensorFields.get(port);
+            fields.atSerial().setText("");
+            for (JTextField tcal : fields.tcal()) {
+                tcal.setText("");
+            }
+            fields.i2c().setText("");
+            portCombos.get(port).setSelectedItem(NO_SENSOR);
+            portCombos.get(port).removeItem(OTHER);
+        }
+        clearErrorMarks();
+    }
 
     /**
      * Shows the settings that were read from the X4 when J1 connected

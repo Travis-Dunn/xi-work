@@ -32,6 +32,10 @@ public class ClosableTabHeader extends JPanel {
                 // Count real content tabs (all except the "+" tab).
                 int contentTabCount = tabbedPane.getTabCount() - 1;
                 if (contentTabCount > 1) {
+                    if (tabbedPane.getComponentAt(index) instanceof TabContentPanel tab
+                            && !tab.confirmInterrupt("Close Tab")) {
+                        return;
+                    }
                     // Suppress the "+" tab ChangeListener while removing.
                     tabbedPane.putClientProperty("suppressNewTab", Boolean.TRUE);
                     // Free the tab's ports before it goes.

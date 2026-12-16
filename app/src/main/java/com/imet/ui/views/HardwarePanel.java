@@ -101,6 +101,35 @@ public class HardwarePanel extends JPanel {
      */
     private Consumer<X4Connection> connectionListener;
 
+    /**
+     * Asked before Disconnect is acted on; returns false to leave the
+     * device connected. May be null.
+     */
+    private java.util.function.BooleanSupplier interruptCheck;
+
+    public void setInterruptCheck(java.util.function.BooleanSupplier check) {
+        this.interruptCheck = check;
+    }
+
+    private boolean mayDisconnect() {
+        return interruptCheck == null || interruptCheck.getAsBoolean();
+    }
+
+    /** The product whose controls are showing; null if none. */
+    private String selectedProduct;
+
+    private final java.util.List<JRadioButton> productRadios = new java.util.ArrayList<>();
+
+    /**
+     * Another product can't be chosen while this tab is connected, or
+     * connecting: its screens would replace the connected device's.
+     */
+    private void setProductChoiceEnabled(boolean enabled) {
+        for (JRadioButton radio : productRadios) {
+            radio.setEnabled(enabled);
+        }
+    }
+
     public void setDeviceSelectionListener(DeviceSelectionListener listener) {
         this.deviceSelectionListener = listener;
     }
@@ -231,6 +260,7 @@ public class HardwarePanel extends JPanel {
             radio.setFont(radio.getFont().deriveFont(Font.PLAIN, 13f));
             radio.setBackground(CARD_BG);
             productGroup.add(radio);
+            productRadios.add(radio);
             productGrid.add(radio, pgc);
 
             pgc.anchor = GridBagConstraints.CENTER;
@@ -346,7 +376,11 @@ public class HardwarePanel extends JPanel {
         panel.add(j1BtnWrap, gbc);
         gbc.anchor = GridBagConstraints.WEST;
 
-        j1ConnectButton.addActionListener(e -> onJ1Connect());
+        j1ConnectButton.addActionListener(e -> {
+            if (!j1Connected || mayDisconnect()) {
+                onJ1Connect();
+            }
+        });
 
         // ── Vertical spacer (gridy = 1) ──
 
@@ -447,7 +481,11 @@ public class HardwarePanel extends JPanel {
         btnWrap.add(xq2ConnectButton, BorderLayout.CENTER);
         panel.add(btnWrap, gbc);
 
-        xq2ConnectButton.addActionListener(e -> onXQ2Connect());
+        xq2ConnectButton.addActionListener(e -> {
+            if (xq2Connection == null || mayDisconnect()) {
+                onXQ2Connect();
+            }
+        });
 
         return panel;
     }
@@ -610,24 +648,24 @@ public class HardwarePanel extends JPanel {
     // ────────────────────────────────────────────────────────────────────────
 
     private void onProductSelected(String product) {
-        // IMet-XF and IMet-4RSB are placeholders — selecting them does nothing.
-        if ("iMet-XF".equals(product) || "iMet-4RSB".equals(product)) {
-            detailsCardPanel.setVisible(false);
-            return;
+        if (product.equals(selectedProduct)) {
+            return; // clicked again; its screens stay as they are
         }
-
+        boolean supported = !"iMet-XF".equals(product) && !"iMet-4RSB".equals(product);
         boolean hasLexicon = Boolean.TRUE.equals(lexiconAvailable.get(product));
         boolean hasPlugin  = Boolean.TRUE.equals(pluginAvailable.get(product));
 
-        if (!hasLexicon || !hasPlugin) {
-            detailsCardPanel.setVisible(false);
+        if (supported && (!hasLexicon || !hasPlugin)) {
             productGroup.clearSelection();
             showMissingResourceNotice(product, hasLexicon, hasPlugin);
-            return;
+            product = null;
         }
+        selectedProduct = product;
 
-        detailsCardPanel.setVisible(true);
-        detailsCardLayout.show(detailsCardPanel, product);
+        detailsCardPanel.setVisible(supported && product != null);
+        if (supported && product != null) {
+            detailsCardLayout.show(detailsCardPanel, product);
+        }
         revalidate();
         repaint();
 
@@ -667,6 +705,7 @@ public class HardwarePanel extends JPanel {
             j1ConnectButton.setText("Connect");
             j1ConnectButton.setBackground(BUTTON_COLOR);
             j1ComPortCombo.setEnabled(true);
+            setProductChoiceEnabled(true);
             setJ3Enabled(false);
             if (connectionListener != null) connectionListener.accept(null);
             return;
@@ -690,6 +729,7 @@ public class HardwarePanel extends JPanel {
         // Disable the button while the connection attempt runs.
         j1ConnectButton.setEnabled(false);
         j1ConnectButton.setText("Connecting...");
+        setProductChoiceEnabled(false);
 
         new SwingWorker<Void, Void>() {
             private String errorMessage;
@@ -749,6 +789,7 @@ public class HardwarePanel extends JPanel {
                     j1ConnectButton.setText("Connect");
                     j1ConnectButton.setBackground(BUTTON_COLOR);
                     j1ConnectButton.setEnabled(true);
+                    setProductChoiceEnabled(true);
                     showErrorNotice(errorMessage);
                 } else {
                     // ── Connection succeeded ──
@@ -1031,6 +1072,7 @@ public class HardwarePanel extends JPanel {
             xq2ConnectButton.setText("Connect");
             xq2ConnectButton.setBackground(BUTTON_COLOR);
             xq2ComPortCombo.setEnabled(true);
+            setProductChoiceEnabled(true);
             if (xq2ConnectionListener != null) xq2ConnectionListener.accept(null);
             return;
         }
@@ -1051,6 +1093,7 @@ public class HardwarePanel extends JPanel {
 
         xq2ConnectButton.setEnabled(false);
         xq2ConnectButton.setText("Connecting...");
+        setProductChoiceEnabled(false);
 
         new SwingWorker<Void, Void>() {
             private String errorMessage;
@@ -1096,6 +1139,7 @@ public class HardwarePanel extends JPanel {
                 if (errorMessage != null) {
                     xq2ConnectButton.setText("Connect");
                     xq2ConnectButton.setBackground(BUTTON_COLOR);
+                    setProductChoiceEnabled(true);
                     showErrorNotice(errorMessage);
                     return;
                 }

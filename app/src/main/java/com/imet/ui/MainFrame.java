@@ -72,7 +72,13 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
     public MainFrame() {
         super(AppInfo.WINDOW_TITLE);
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                exit();
+            }
+        });
         // Large enough for the Data and Graph screens without scrolling,
         // but never larger than the screen has room for.
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
@@ -400,6 +406,30 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                 tcp.setManufacturingEnabled(manufacturingEnabled);
             }
         }
+    }
+
+    /**
+     * Closes the application: asks first if a tab is in the middle of
+     * something with its device, then disconnects every tab, so that
+     * files being written are finished and ports released.
+     */
+    private void exit() {
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
+            if (tabbedPane.getComponentAt(i) instanceof TabContentPanel tab
+                    && tab.activity() != null) {
+                tabbedPane.setSelectedIndex(i);
+                if (!tab.confirmInterrupt("Exit")) {
+                    return;
+                }
+            }
+        }
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
+            if (tabbedPane.getComponentAt(i) instanceof TabContentPanel tab) {
+                tab.close();
+            }
+        }
+        dispose();
+        System.exit(0);
     }
 
     /** Shows the selected tab's activity in the activity indicator. */

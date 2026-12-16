@@ -210,6 +210,9 @@ public class XQ2DataPanel extends JPanel {
      */
     private boolean busy;
 
+    /** What {@link #busy} is for, if it should not be cut short; see {@link #activity}. */
+    private String activity;
+
     /**
      * The memory being read out (#54); null when none is.  Fed on the
      * reader thread.
@@ -312,6 +315,7 @@ public class XQ2DataPanel extends JPanel {
         watchStream();
         memoryTimer.stop();
         busy = false;
+        activity = null;
         updateButtons();
         // Nothing of the last device's stays to be written to the next.
         clearErrorMarks();
@@ -605,6 +609,7 @@ public class XQ2DataPanel extends JPanel {
         boolean sendStream = streamNow == null || streamNow != streamWanted;
 
         setBusy(true);
+        activity = "Settings are being written to the XQ2.";
         showStatus("Configuring\u2026", BUTTON_COLOR);
         new SwingWorker<List<String>, Void>() {
             @Override
@@ -760,7 +765,18 @@ public class XQ2DataPanel extends JPanel {
 
     private void setBusy(boolean nowBusy) {
         busy = nowBusy;
+        if (!nowBusy) {
+            activity = null;
+        }
         updateButtons();
+    }
+
+    /**
+     * @return what is being done with the XQ2 that should not be cut
+     *         short, as a sentence; {@code null} if nothing is
+     */
+    public String activity() {
+        return activity;
     }
 
     /** Enables the buttons for what is going on. */
@@ -792,6 +808,7 @@ public class XQ2DataPanel extends JPanel {
             // The XQ2 can't be told to stop; stop saving and wait it out.
             downloadCancelled = true;
             download.stopSaving();
+            activity = "The XQ2 is sending its memory, with the data stream stopped.";
             updateButtons();
             showStatus("Cancelled. Waiting for the XQ2 to finish sending\u2026", STATUS_GREY);
             return;
@@ -885,6 +902,7 @@ public class XQ2DataPanel extends JPanel {
         // Put back afterwards unless it is known to be off.
         streamWasOn = !Boolean.FALSE.equals(streaming());
         downloadCancelled = false;
+        activity = "Memory data is being saved, with the data stream stopped.";
         // At 144 packets a second; a full memory takes about eight minutes.
         long seconds = packets / 144 + 1;
         showStatus("Getting " + packets + " packets into " + file.getFileName()
@@ -1022,6 +1040,7 @@ public class XQ2DataPanel extends JPanel {
             return;
         }
         setBusy(true);
+        activity = "The XQ2's memory is being erased.";
         showStatus("Erasing the memory (about a minute)\u2026", BUTTON_COLOR);
         new SwingWorker<XQ2Connection.Memory, Void>() {
             @Override

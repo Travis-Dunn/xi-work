@@ -59,6 +59,7 @@ public class TabContentPanel extends JPanel {
 
         // Listen for device selection
         hardwarePanel.setDeviceSelectionListener(this::onDeviceSelected);
+        hardwarePanel.setInterruptCheck(() -> confirmInterrupt("Disconnect"));
 
         // Forward J1 connect/disconnect events to the Configuration panel,
         // which shows the settings read at connect, and to the X4 Data
@@ -130,7 +131,7 @@ public class TabContentPanel extends JPanel {
         List<String> views = new ArrayList<>();
         views.add(VIEW_HARDWARE);
 
-        switch (device) {
+        switch (device == null ? "" : device) {
             case "iMet-X4" -> {
                 views.add(VIEW_CONFIGURATION);
                 views.add(VIEW_DATA);
@@ -163,7 +164,7 @@ public class TabContentPanel extends JPanel {
         }
 
         breadcrumbBar.setViews(views);
-        hardwarePanel.renameParentTab(device);
+        hardwarePanel.renameParentTab(device == null ? "New Tab" : device);
 
         bodyPanel.revalidate();
         bodyPanel.repaint();
@@ -208,6 +209,49 @@ public class TabContentPanel extends JPanel {
                 dp.setManufacturingEnabled(enabled);
             }
         }
+    }
+
+    /**
+     * @return what this tab is doing with its device that should not be
+     *         cut short, as a sentence; {@code null} if nothing is
+     */
+    public String activity() {
+        for (Component c : bodyPanel.getComponents()) {
+            String activity = (c instanceof ConfigurationPanel cp) ? cp.activity()
+                    : (c instanceof X4DataPanel dp) ? dp.activity()
+                    : (c instanceof XQ2DataPanel dp) ? dp.activity() : null;
+            if (activity != null) {
+                return activity;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Asks before something that would cut short what this tab is doing
+     * with its device; doesn't ask if it is doing nothing.
+     *
+     * @param action what the user is about to do, as its button reads
+     * @return true to go ahead
+     */
+    public boolean confirmInterrupt(String action) {
+        return confirmInterrupt(this, activity(), action);
+    }
+
+    /**
+     * @param activity what is going on, or {@code null} for nothing
+     * @return true to go ahead with {@code action}
+     */
+    static boolean confirmInterrupt(Component parent, String activity, String action) {
+        if (activity == null) {
+            return true;
+        }
+        String[] options = {action, "Wait"};
+        int answer = JOptionPane.showOptionDialog(parent,
+                activity + "\nInterrupting may leave the device or the file incomplete.",
+                "Operation in Progress", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.WARNING_MESSAGE, null, options, options[1]);
+        return answer == 0;
     }
 
     /** Called when this tab is closed: disconnects its device. */

@@ -385,7 +385,7 @@ public class XQ2Connection implements AutoCloseable {
         settings = null;
         if (serialPort != null) {
             Console.log("XQ2 closing " + serialPort.getPortName());
-            plugin.stopComm();
+            stopPlugin();
             release(serialPort);
             serialPort = null;
         }
@@ -407,6 +407,31 @@ public class XQ2Connection implements AutoCloseable {
     }
 
     // ── Internal helpers ────────────────────────────────────────────────────
+
+    /** How long {@link #stopPlugin} lets the plugin finish what it is doing. */
+    private static final int STOP_COMM_WAIT_MS = 500;
+
+    /**
+     * Has the plugin stop using the port. A plugin in the middle of a
+     * call takes this only once the call returns, which can be two
+     * minutes for an erase; rather than wait that out, the call is cut
+     * short by ending its transport.
+     */
+    private void stopPlugin() {
+        Thread stopper = new Thread(plugin::stopComm, "imet-xq2-stop");
+        stopper.setDaemon(true);
+        stopper.start();
+        try {
+            stopper.join(STOP_COMM_WAIT_MS);
+            if (stopper.isAlive() && transport != null) {
+                Console.log("XQ2 plugin is busy; cutting its call short");
+                transport.close();
+                stopper.join(STOP_COMM_WAIT_MS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /** Stops the reader, ends the plugin's transport, and closes the port. */
     private void release(SerialPort port) {

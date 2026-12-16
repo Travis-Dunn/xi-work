@@ -418,7 +418,7 @@ public class X4Connection implements AutoCloseable {
             Console.log("J1 closing " + serialPort.getPortName());
             // The plugin goes first, while the reader still runs, in case
             // it wants a last exchange with the device.
-            plugin.stopComm();
+            stopPlugin();
             release(serialPort);
             serialPort = null;
         }
@@ -466,6 +466,31 @@ public class X4Connection implements AutoCloseable {
         if (reader.isAlive()) {
             Console.log("J1 reader did not stop within "
                     + READER_STOP_TIMEOUT_MS + " ms");
+        }
+    }
+
+    /** How long {@link #stopPlugin} lets the plugin finish what it is doing. */
+    private static final int STOP_COMM_WAIT_MS = 500;
+
+    /**
+     * Has the plugin stop using the port. A plugin in the middle of a
+     * call takes this only once the call returns, which can be half a
+     * minute for an erase; rather than wait that out, the call is cut
+     * short by ending its transport.
+     */
+    private void stopPlugin() {
+        Thread stopper = new Thread(plugin::stopComm, "imet-j1-stop");
+        stopper.setDaemon(true);
+        stopper.start();
+        try {
+            stopper.join(STOP_COMM_WAIT_MS);
+            if (stopper.isAlive() && transport != null) {
+                Console.log("J1 plugin is busy; cutting its call short");
+                transport.close();
+                stopper.join(STOP_COMM_WAIT_MS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
