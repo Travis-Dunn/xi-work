@@ -16,7 +16,6 @@ public class App {
         SwingUtilities.invokeLater(() -> {
             MainFrame frame = new MainFrame();
             frame.setVisible(true);
-            frame.startConsoleTest();
         });
     }
 }

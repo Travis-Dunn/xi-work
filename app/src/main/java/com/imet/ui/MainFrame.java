@@ -2,26 +2,17 @@ package com.imet.ui;
 
 import com.imet.AppInfo;
 import com.imet.AppPaths;
-import com.imet.Console;
 import com.imet.discovery.ResourceScanner;
 import com.imet.discovery.ResourceScannerListener;
 import com.imet.error.ErrorHandler;
 import com.imet.graph.GraphPanel;
-import com.imet.plugin.LexiconTest;
-import com.imet.plugin.PluginTest;
 import com.imet.ui.views.HardwarePanel;
 import com.imet.plugin.Loader;
 
 import javax.swing.*;
 import java.awt.*;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Scanner;
 import java.util.Set;
 
 /**
@@ -57,18 +48,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     private final Timer activityTimer = new Timer(500, e -> refreshActivity());
 
     private final ResourceScanner resourceScanner;
-    private final Thread consoleThread;
-
-    private static final String ERR_STR_PLUGIN_DIR =
-            "Unable to find plugin directory.";
-
-    /* TEMP: the console test sends plugin messages from stdin. Off; set
-       to true to use it again. It uses Loader.GetPluginX4(), which used
-       to be the plugin object the GUI's J1 connection used. Each
-       connection now has a plugin object of its own (see
-       Loader.NewPluginX4), so before turning this on, give tempCliTest
-       the plugin of the connection to test (X4Connection.getPlugin()). */
-    private static final boolean CONSOLE_TEST_ENABLED = false;
 
     public MainFrame() {
         super(AppInfo.WINDOW_TITLE);
@@ -97,11 +76,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                     ? "The device plugins could not be loaded."
                     : "The " + missing + " folder was not found. No devices are"
                     + " available.<br><br>Expected location: "
-                    + com.imet.AppPaths.home());
-            consoleThread = null;
-        } else {
-            consoleThread = new Thread(this::tempCliTest, "imet-console");
-            consoleThread.setDaemon(true);
+                    + AppPaths.home());
         }
 
 
@@ -144,160 +119,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         tabbedPane.addChangeListener(e -> refreshActivity());
 
 
-    }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  TEMP: console-based test harness (no GUI involvement)
-    //  TODO: remove once real device interaction is wired into the GUI.
-    // ────────────────────────────────────────────────────────────────────────
-
-    /** Start console input after the frame has been initialized and shown. */
-    public void startConsoleTest() {
-        if (consoleThread != null && CONSOLE_TEST_ENABLED) {
-            consoleThread.start();
-        }
-    }
-
-    private void tempCliTest() {
-        LexiconTest lexiconX4 = Loader.GetLexiconX4();
-        PluginTest pluginX4 = Loader.GetPluginX4();
-
-        // Each lexicon entry expands into up to three message variants,
-        // depending on which messageType flags it declares. Mark each
-        // declared variant with 'o' if XI implements it, 'x' if not.
-        String[] supportedByApp = new String[] {
-                "serialNumber (query)",
-                "serialNumber (command)",
-                "dataPublishingFrequency (query)",
-                "dataPublishingFrequency (command)",
-                "pressureBias (query)",
-                "pressureBias (command)",
-                "toggleDataPublishing (query)",
-                "toggleDataPublishing (command)",
-                "j3BaudRate (query)",
-                "j3BaudRate (command)",
-                "boardDataFormat (query)",
-                "acknowledgeDevice (query)",
-                "resetBoardData (command)",
-                "configurePortToEmpty (command)",
-                "configurePortToAirThermistor (command)",
-                "configurePortToHYT271 (command)",
-                "configurePortToSerialForward (command)",
-                "configurePortToEmpty (parameterized query)",
-                "configurePortToAirThermistor (parameterized query)",
-                "configurePortToHYT271 (parameterized query)",
-                "configurePortToSerialForward (parameterized query)"
-        };
-        Set<String> supportedSet = new HashSet<>(Arrays.asList(supportedByApp));
-
-        // Build the numbered menu of supported (name, variant) pairs.
-        // Only supported messages get numbers — unsupported ones are listed
-        // for visibility but can't be selected.
-        List<String[]> menu = new ArrayList<>();  // each entry: {name, variant}
-
-        Console.println("Lexicon messages (o = supported by XI, x = not):");
-        for (LexiconTest.Message m : lexiconX4.getMessages()) {
-            if (m.hasQuery())              listVariant(m.name(), "(query)",               supportedSet, menu);
-            if (m.hasCommand())            listVariant(m.name(), "(command)",             supportedSet, menu);
-            if (m.hasParameterizedQuery()) listVariant(m.name(), "(parameterized query)", supportedSet, menu);
-        }
-
-        if (menu.isEmpty()) {
-            Console.println("No supported messages available.");
-            return;
-        }
-
-        Scanner in = new Scanner(System.in);
-
-        while (true) {
-            System.out.print("Enter a message number: ");
-            String line = in.hasNextLine() ? in.nextLine().trim() : null;
-            if (line == null) break;
-            if (line.isEmpty()) continue;
-
-            int choice;
-            try {
-                choice = Integer.parseInt(line);
-            } catch (NumberFormatException e) {
-                Console.println("Not a number.");
-                continue;
-            }
-
-            if (choice < 1 || choice > menu.size()) {
-                Console.println("Out of range.");
-                continue;
-            }
-
-            String[] picked = menu.get(choice - 1);
-            String name = picked[0];
-            String variant = picked[1];
-
-            // Parameterized variants need an argument from the user.
-            String arg = null;
-            boolean needsArg = variant.equals("(command)")
-                    || variant.equals("(parameterized query)");
-            if (needsArg) {
-                System.out.print("Enter an argument: ");
-                arg = in.hasNextLine() ? in.nextLine() : "";
-            }
-
-            if (needsArg) {
-                Console.println(String.format(
-                        "sending %s as %s with argument [%s]",
-                        name, variant, arg));
-            } else {
-                Console.println(String.format(
-                        "sending %s as %s", name, variant));
-            }
-
-            // Dispatch to the plugin. Only the variants in supportedByApp
-            // can reach this point.
-            switch (variant) {
-                case "(query)": {
-                    byte[] result = pluginX4.messageType_q(name.getBytes());
-                    if (result == null) {
-                        Console.println("no result (J1 not connected, message "
-                                + "not supported, or no reply in time)");
-                    } else {
-                        String resultStr = new String(result, StandardCharsets.UTF_8);
-                        Console.println("the device returned [" + resultStr + "]");
-                    }
-                    break;
-                }
-                case "(command)": {
-                    String payload = name + "=" + arg;
-                    pluginX4.messageType_c(payload.getBytes());
-                    break;
-                }
-                case "(parameterized query)": {
-                    String payload = name + "=" + arg;
-                    byte[] result = pluginX4.messageType_p(payload.getBytes());
-                    if (result == null) {
-                        Console.println("no result (J1 not connected, bad "
-                                + "argument, or no reply in time)");
-                    } else if (result.length == 0) {
-                        Console.println("the port is not set to that sensor");
-                    } else {
-                        String resultStr = new String(result, StandardCharsets.UTF_8);
-                        Console.println("the device returned [" + resultStr + "]");
-                    }
-                    break;
-                }
-            }
-        }
-    }
-
-    /** Helper for tempCliTest: print one variant line, add to menu if supported. */
-    private static void listVariant(String name, String variant,
-                                    Set<String> supportedSet,
-                                    List<String[]> menu) {
-        String full = name + " " + variant;
-        if (supportedSet.contains(full)) {
-            menu.add(new String[] {name, variant});
-            Console.println(String.format("  %2d. o %s", menu.size(), full));
-        } else {
-            Console.println("      x " + full);
-        }
     }
 
     // ────────────────────────────────────────────────────────────────────────
@@ -441,14 +262,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                 (tabbedPane.getSelectedComponent() instanceof TabContentPanel tab)
                         ? tab.getLastSent() : null;
         activityBar.show(sent, System.currentTimeMillis());
-    }
-
-    /**
-     * Returns whether manufacturing features are currently enabled.
-     * Other panels can query this to decide visibility of MFG-only controls.
-     */
-    public boolean isManufacturingEnabled() {
-        return manufacturingEnabled;
     }
 
     // ────────────────────────────────────────────────────────────────────────

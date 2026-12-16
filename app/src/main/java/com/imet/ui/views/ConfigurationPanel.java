@@ -993,15 +993,6 @@ public class ConfigurationPanel extends JPanel {
         dataCol.add(dataToggle);
         row.add(dataCol, gbc);
 
-        // Info icon
-        gbc.gridx = 6;
-        JLabel infoIcon = new JLabel("\u24D8");
-        infoIcon.setFont(infoIcon.getFont().deriveFont(Font.BOLD, 18f));
-        infoIcon.setForeground(new Color(122, 162, 214));
-        infoIcon.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        infoIcon.setToolTipText("Board information");
-        row.add(infoIcon, gbc);
-
         return row;
     }
 
@@ -1257,45 +1248,5 @@ public class ConfigurationPanel extends JPanel {
             case 4, 5 -> new String[]{NO_SENSOR, HUMIDITY};
             default   -> new String[]{NO_SENSOR};
         };
-    }
-
-    /**
-     * Non-modal error dialog styled consistently with the rest of the app.
-     */
-    private void showErrorDialog(String message) {
-        Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(owner, "Error");
-        dialog.setModal(false);
-        dialog.setResizable(false);
-
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
-        content.setBackground(CARD_BG);
-
-        JLabel heading = new JLabel("Error");
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 15f));
-        heading.setForeground(ERROR_RED);
-        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(heading);
-        content.add(Box.createVerticalStrut(10));
-
-        JLabel body = new JLabel(
-                "<html><body style='width:300px;'>" + message + "</body></html>");
-        body.setFont(body.getFont().deriveFont(Font.PLAIN, 13f));
-        body.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(body);
-        content.add(Box.createVerticalStrut(14));
-
-        JButton ok = new JButton("OK");
-        ok.setAlignmentX(Component.LEFT_ALIGNMENT);
-        ok.addActionListener(e -> dialog.dispose());
-        content.add(ok);
-
-        dialog.setContentPane(content);
-        dialog.pack();
-        dialog.setLocationRelativeTo(owner);
-        dialog.setAlwaysOnTop(true);
-        dialog.setVisible(true);
     }
 }

@@ -39,25 +39,12 @@ public class BreadcrumbBar extends JPanel {
         linksPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 8));
         linksPanel.setBackground(Color.WHITE);
 
-        // App icon placeholder (small blue circle to mimic the "i" icon).
-        JLabel icon = new JLabel("\u24D8"); // circled lowercase i
-        icon.setFont(icon.getFont().deriveFont(Font.BOLD, 20f));
-        icon.setForeground(LINK_COLOR);
-        linksPanel.add(icon);
-
-        addSeparator();
-        addLink(TabContentPanel.VIEW_HARDWARE);
-        addSeparator();
-        addLink(TabContentPanel.VIEW_CONFIGURATION);
-        addSeparator();
-        addLink(TabContentPanel.VIEW_DATA);
-
         add(linksPanel, BorderLayout.WEST);
 
         // ── Right side: three-dot menu button ──
         add(new MenuButton(), BorderLayout.EAST);
 
-        setActiveView(TabContentPanel.VIEW_HARDWARE);
+        setViews(List.of(TabContentPanel.VIEW_HARDWARE));
     }
 
     private void addLink(String viewName) {

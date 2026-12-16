@@ -1237,58 +1237,6 @@ public class HardwarePanel extends JPanel {
     }
 
     /**
-     * Non-modal warning shown when a Connect button is clicked.
-     * Describes what would happen during a real connection.
-     */
-    private void showSimulatedPortNotice(String port, String baud, String encoding) {
-        Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(owner, "Simulated Connection");
-        dialog.setModal(false);
-        dialog.setResizable(false);
-
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
-        content.setBackground(CARD_BG);
-
-        JLabel heading = new JLabel("Simulated Connection \u2014 " + port);
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 15f));
-        heading.setForeground(WARN_ORANGE);
-        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(heading);
-
-        content.add(Box.createVerticalStrut(10));
-
-        String message = "<html><body style='width:320px;'>"
-                + "Serial connectivity is not yet implemented. "
-                + "In a real build the software would now open the selected COM port "
-                + "at <b>" + baud + " baud, " + encoding + "</b>"
-                + (port.equals("J1")
-                ? " and send <code>/ACK?</code> to verify the device is responding, "
-                + "then query <code>/CJ3?</code> to determine the J3 baud rate."
-                : ".")
-                + "<br><br>No actual device communication has occurred."
-                + "</body></html>";
-        JLabel body = new JLabel(message);
-        body.setFont(body.getFont().deriveFont(Font.PLAIN, 13f));
-        body.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(body);
-
-        content.add(Box.createVerticalStrut(14));
-
-        JButton dismissButton = new JButton("Acknowledged");
-        dismissButton.setAlignmentX(Component.LEFT_ALIGNMENT);
-        dismissButton.addActionListener(e -> dialog.dispose());
-        content.add(dismissButton);
-
-        dialog.setContentPane(content);
-        dialog.pack();
-        dialog.setLocationRelativeTo(owner);
-        dialog.setAlwaysOnTop(true);
-        dialog.setVisible(true);
-    }
-
-    /**
      * Non-modal error dialog using the SoW red (255, 25, 25) for genuine
      * error conditions such as attempting to connect J3 before J1.
      */

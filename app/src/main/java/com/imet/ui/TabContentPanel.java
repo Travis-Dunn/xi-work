@@ -264,15 +264,5 @@ public class TabContentPanel extends JPanel {
         cardLayout.show(bodyPanel, viewName);
     }
 
-    private static JPanel createPlaceholder(String name) {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBackground(new Color(228, 230, 235));
-        JLabel label = new JLabel(name + " (coming soon)", SwingConstants.CENTER);
-        label.setFont(label.getFont().deriveFont(Font.ITALIC, 14f));
-        label.setForeground(Color.GRAY);
-        panel.add(label, BorderLayout.CENTER);
-        return panel;
-    }
-
     HardwarePanel GetHardwarePanel() { return hardwarePanel; }
 }
