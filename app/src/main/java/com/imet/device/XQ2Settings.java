@@ -46,10 +46,25 @@ public record XQ2Settings(String serialNumber, String dataRate, String loggingMo
      * agrees to the seven digits the device keeps.
      *
      * @param device what the device reports
-     * @return the name of each setting the device doesn't hold as wanted,
-     *         or that couldn't be read
+     * @return the name of each setting to send: those that differ, or
+     *         that couldn't be read
      */
     public List<String> differencesFrom(XQ2Settings device) {
+        return compare(device, SevenDigits.CHANGED);
+    }
+
+    /**
+     * Compares these settings, just written, with what the device reports
+     * back.
+     *
+     * @return the name of each setting the device didn't take, or that
+     *         couldn't be read back
+     */
+    public List<String> unconfirmedBy(XQ2Settings device) {
+        return compare(device, SevenDigits.WRITTEN);
+    }
+
+    private List<String> compare(XQ2Settings device, int units) {
         List<String> different = new java.util.ArrayList<>();
         if (!sameInteger(serialNumber, device.serialNumber)) {
             different.add(SERIAL_NUMBER);
@@ -64,7 +79,7 @@ public record XQ2Settings(String serialNumber, String dataRate, String loggingMo
             different.add(HUMIDITY_OFFSET);
         }
         for (int i = 0; i < coefficients.size(); i++) {
-            if (!sameCoefficient(coefficients.get(i), device.coefficients.get(i))) {
+            if (!SevenDigits.agree(coefficients.get(i), device.coefficients.get(i), units)) {
                 different.add(coefficientName(i));
             }
         }
@@ -78,25 +93,6 @@ public record XQ2Settings(String serialNumber, String dataRate, String loggingMo
         try {
             return Long.parseLong(wanted.trim().replaceFirst("^\\+", ""))
                     == Long.parseLong(held.trim().replaceFirst("^\\+", ""));
-        } catch (NumberFormatException e) {
-            return false;
-        }
-    }
-
-    /**
-     * Whether two coefficients are the same to the device. It keeps seven
-     * significant digits, cut off rather than rounded, so the ninth-digit
-     * value from a calibration file and what the device reports for it
-     * can differ by one in the seventh digit.
-     */
-    static boolean sameCoefficient(String wanted, String held) {
-        if (wanted == null || held == null) {
-            return false;
-        }
-        try {
-            double a = Double.parseDouble(wanted.trim());
-            double b = Double.parseDouble(held.trim());
-            return Math.abs(a - b) <= 2e-6 * Math.max(Math.abs(a), Math.abs(b));
         } catch (NumberFormatException e) {
             return false;
         }

@@ -3,7 +3,6 @@ package com.imet.plugin;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.imet.Console;
-import com.imet.error.ErrorHandler;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.io.IOException;
@@ -15,7 +14,6 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
-import java.nio.charset.StandardCharsets;
 
 public class Loader {
     public static final String PLUGINS_DIR = "plugins";
@@ -27,7 +25,7 @@ public class Loader {
 
     public static final int DEVICE_ID_X4 = 2;
 
-    /* The XQ2's lexicon says 1. Nothing I have seen assigns the XQ2 an
+    /* The XQ2's lexicon says 1. No document found assigns the XQ2 an
        ID; this follows the order the SoW lists the plugins in (XQ2, X4,
        XF), with the X4 already being 2. */
     public static final int DEVICE_ID_XQ2 = 1;
@@ -59,7 +57,6 @@ public class Loader {
 
     private static Path pluginsPath;
     private static Path lexiconsPath;
-    private static final Map<String, PluginTest> pluginsMap = new HashMap<>();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public static int LoadLexiconsAndPlugins() {
@@ -89,7 +86,6 @@ public class Loader {
                             lex.getMessageNames().size(),
                             lex.getMessageNames()));
 
-                    /* TODO: log success */
                     switch (lex.getDeviceID()) {
                         case DEVICE_ID_X4: {
                             lexiconX4 = lex;
@@ -129,86 +125,11 @@ public class Loader {
                 }
             }
         } catch (IOException e) {
-            /* TODO: handle this */
+            Console.println(String.format("Could not read the lexicon directory [%s].\n%s",
+                    Loader.lexiconsPath, e.getMessage()));
         }
 
-        /*
-        try (DirectoryStream<Path> jars = Files.newDirectoryStream(
-                Loader.pluginsPath, "*.jar")) {
-            for (Path jar : jars) {
-                PluginTest plug = LoadJar(jar);
-
-                if (plug == null) {
-                    Console.println(String.format("Failed to load [%s] as a " +
-                            "plugin.\n", jar.getFileName().toString()));
-                } else {
-                    pluginsMap.put(jar.getFileName().toString(), plug);
-                }
-            }
-        } catch (IOException e) {
-            ErrorHandler.ShowDialog("Critical", "Error", "XI " +
-                    "encountered an unexpected IOException while trying to " +
-                    "load a plugin.\n" + e.getMessage());
-        }
-         */
         return SUCCESS;
-    }
-
-    private static PluginTest LoadJar(Path jar) {
-        String filename = jar.getFileName().toString();
-        Class<?> clas;
-        URLClassLoader loader;
-        PluginTest plugin;
-
-        Console.println(String.format("Attempting to load [%s] as " +
-                "plugin...\n", filename));
-
-        try {
-            loader = new URLClassLoader(new URL[]{jar.toUri().toURL()},
-                    Loader.class.getClassLoader());
-            clas = loader.loadClass("com.imet.plugin." +
-                    "PluginTestExample");
-        } catch (ClassNotFoundException e) {
-            Console.println(String.format("Skipping [%s] because a PluginTest" +
-                    " implementation was not found.", filename));
-            return null;
-        } catch (MalformedURLException e) {
-            Console.println(String.format("Skipping [%s] because the path was" +
-                    " invalid.", filename));
-            return null;
-        }
-
-        try {
-            plugin = (PluginTest) clas.getDeclaredConstructor().newInstance();
-        } catch (InvocationTargetException e) {
-            /* TODO: add logging */
-            return null;
-        } catch (InstantiationException e) {
-            /* TODO: add logging. this one can throw for a variety of reasons,
-            and it's not worth trying to make a good msg, so ask for help and
-            print stack trace
-             */
-            Console.println(String.format("Skipping [%s] because", filename));
-            return null;
-        } catch (IllegalAccessException e) {
-            /* TODO: add logging */
-            return null;
-        } catch (NoSuchMethodException e) {
-            Console.println(String.format("Skipping [%s] because a no-arg " +
-                    "constructor was not found.", filename));
-            return null;
-        } catch (ClassCastException e) {
-            Console.println(String.format("Skipping [%s] because it does not " +
-                    "implement PluginTest.\n", filename));
-            return null;
-        }
-
-        /* TODO: add a secret handshake */
-
-        Console.println(String.format("Successfully loaded [%s] as plugin.\n",
-                filename));
-
-        return plugin;
     }
 
     private static PluginTest LoadPluginForLexicon(LexiconTest lex) {
@@ -248,20 +169,16 @@ public class Loader {
             clas = loader.loadClass(PluginClassName(jarPath));
             plugin = (PluginTest) clas.getDeclaredConstructor().newInstance();
             lastLoadedPluginClass = clas;
-        } catch (InvocationTargetException e) {
-            /* TODO: add logging */
+        } catch (InvocationTargetException | InstantiationException
+                 | IllegalAccessException e) {
+            Console.println(String.format("Skipping [%s] because its plugin class "
+                    + "could not be created.\n%s", jarName, e));
             CloseLoader(loader);
             return null;
-        } catch (InstantiationException e) {
-            /* TODO: add logging. this one can throw for a variety of reasons,
-            and it's not worth trying to make a good msg, so ask for help and
-            print stack trace
-             */
-            Console.println(String.format("Skipping [%s] because", jarName));
-            CloseLoader(loader);
-            return null;
-        } catch (IllegalAccessException e) {
-            /* TODO: add logging */
+        } catch (LinkageError e) {
+            // Built for a newer Java, or against another version of the API.
+            Console.println(String.format("Skipping [%s] because it does not match "
+                    + "this version of XI.\n%s", jarName, e));
             CloseLoader(loader);
             return null;
         } catch (NoSuchMethodException e) {
@@ -280,8 +197,6 @@ public class Loader {
             CloseLoader(loader);
             return null;
         }
-
-        /* TODO: close loader in success path as well? */
 
         Console.println(String.format("Successfully loaded [%s] as plugin.\n",
                 jarName));
@@ -317,7 +232,6 @@ public class Loader {
         deviceIDNode = rootNode.get("deviceID");
         pluginFilenameNode = rootNode.get("pluginFileName");
 
-        /* TODO: put what was found in the msg */
         if (deviceIDNode == null || !deviceIDNode.isIntegralNumber()) {
             Console.println(String.format("Skipping [%s] because [deviceID] " +
                     "was missing or invalid.\n", filename));
@@ -334,7 +248,6 @@ public class Loader {
         pluginFilename = pluginFilenameNode.asText();
         deviceID = deviceIDNode.asInt();
 
-        /* TODO: print supported device ids */
         if (!(deviceID == DEVICE_ID_X4 || deviceID == DEVICE_ID_XQ2)) {
             Console.println(String.format("Skipping [%s] because the deviceID" +
                     " [%d] is not supported.\n", filename, deviceID));
@@ -386,7 +299,6 @@ public class Loader {
             }
         }
 
-        /* TODO: log success */
         return new LexiconTest(deviceID, pluginFilename, messages);
     }
 
@@ -414,12 +326,6 @@ public class Loader {
         path = Path.of(LEXICONS_DIR).toAbsolutePath();
         Console.println(LexiconsDirSetDev(path.toString()));
         return path;
-    }
-
-    private static void ClearX4() {
-        lexiconX4 = null;
-        pluginX4 = null;
-        pluginClassX4 = null;
     }
 
     /* The name of the PluginTest class in a plugin jar: its manifest's
@@ -504,14 +410,10 @@ public class Loader {
                 "directory set to [%s]", s);
     }
 
-    private static final String UNEXPECTED_EXCEPTION = "XI encountered an " +
-            "unexpected exception while attempting to load the plugin.\n";
-
     private static String UnexpectedExceptionMsg(Throwable e) {
         return String.format("An unexpected exception was " +
                         "encountered. As long as there are no symptoms, this " +
-                        "probably isn't anything to worry about. Nonetheless, please " +
-                        "report the issue via the report button in the title bar.\n%s",
+                        "probably isn't anything to worry about.\n%s",
                 e.getMessage());
     }
 }

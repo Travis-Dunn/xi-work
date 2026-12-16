@@ -12,7 +12,7 @@ import java.util.List;
  * compares configurations.
  *
  * <p>The X4 doesn't reply to an assignment, so the only way to know a
- * setting was taken is to read it back; {@link #differences} does the
+ * setting was taken is to read it back; {@link #unconfirmed} does that
  * comparison, and {@link X4Connection#configure} drives the
  * write-then-read loop.
  *
@@ -97,28 +97,42 @@ final class X4SettingsWriter {
         plugin.messageType_c(bytes(command));
     }
 
-    private static boolean samePort(X4Settings.Port asked, X4Settings.Port got) {
+    private static boolean samePort(X4Settings.Port asked, X4Settings.Port got, int units) {
         return got.sensorId() == asked.sensorId()
-                && sameValues(asked.values(), got.values());
+                && sameValues(asked.values(), got.values(), units);
     }
 
     /**
-     * Compares what was written with what the device now reports.
+     * Compares settings to write with what the device holds.
      *
-     * @return the name of each setting the device doesn't hold as asked,
-     *         or couldn't be read back
+     * @return the name of each setting to send: those that differ, or
+     *         that couldn't be read
      */
     static List<String> differences(X4Settings wanted, X4Settings now) {
+        return compare(wanted, now, SevenDigits.CHANGED);
+    }
+
+    /**
+     * Compares settings just written with what the device reports back.
+     *
+     * @return the name of each setting the device didn't take, or that
+     *         couldn't be read back
+     */
+    static List<String> unconfirmed(X4Settings wanted, X4Settings now) {
+        return compare(wanted, now, SevenDigits.WRITTEN);
+    }
+
+    private static List<String> compare(X4Settings wanted, X4Settings now, int units) {
         List<String> different = new ArrayList<>();
 
         if (now.serialNumber() == null
                 || !now.serialNumber().equals(wanted.serialNumber())) {
             different.add(SERIAL_NUMBER);
         }
-        if (!sameNumber(wanted.dataPublishingFrequency(), now.dataPublishingFrequency())) {
+        if (!sameNumber(wanted.dataPublishingFrequency(), now.dataPublishingFrequency(), units)) {
             different.add(FREQUENCY);
         }
-        if (!sameNumber(wanted.pressureBias(), now.pressureBias())) {
+        if (!sameNumber(wanted.pressureBias(), now.pressureBias(), units)) {
             different.add(PRESSURE_BIAS);
         }
         if (now.j3BaudRate() == null || !now.j3BaudRate().equals(wanted.j3BaudRate())) {
@@ -136,10 +150,10 @@ final class X4SettingsWriter {
         for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
             X4Settings.Port asked = wanted.port(port);
             if (asked == null) {
-                continue; // not written
+                continue;
             }
             X4Settings.Port got = now.port(port);
-            if (got == null || !samePort(asked, got)) {
+            if (got == null || !samePort(asked, got, units)) {
                 different.add("J" + port);
             }
         }
@@ -147,14 +161,14 @@ final class X4SettingsWriter {
     }
 
     /** Compares two comma-separated lists of sensor settings. */
-    private static boolean sameValues(String asked, String got) {
+    private static boolean sameValues(String asked, String got, int units) {
         String[] a = asked.isEmpty() ? new String[0] : asked.split(",");
         String[] g = got.isEmpty() ? new String[0] : got.split(",");
         if (a.length != g.length) {
             return false;
         }
         for (int i = 0; i < a.length; i++) {
-            if (!sameNumber(a[i], g[i])) {
+            if (!sameNumber(a[i], g[i], units)) {
                 return false;
             }
         }
@@ -163,11 +177,13 @@ final class X4SettingsWriter {
 
     /**
      * Whether two values are the same number. The device reports numbers
-     * in its own format (1 comes back as 1.000000) and keeps about seven
-     * significant digits, so text can't be compared. Hex values such as an
-     * I2C address (0x28) are compared as integers.
+     * in its own format (1 comes back as 1.000000), so text can't be
+     * compared. Hex values such as an I2C address (0x28) are compared as
+     * integers.
+     *
+     * @param units how far apart counts as the same; see {@link SevenDigits}
      */
-    static boolean sameNumber(String asked, String got) {
+    static boolean sameNumber(String asked, String got, int units) {
         if (asked == null || got == null) {
             return false;
         }
@@ -181,9 +197,7 @@ final class X4SettingsWriter {
                 return isHex(a) && isHex(g)
                         && Long.parseLong(a.substring(2), 16) == Long.parseLong(g.substring(2), 16);
             }
-            double x = Double.parseDouble(a);
-            double y = Double.parseDouble(g);
-            return Math.abs(x - y) <= 1e-6 * Math.max(Math.abs(x), Math.abs(y)) + 1e-12;
+            return SevenDigits.agree(a, g, units);
         } catch (NumberFormatException e) {
             return false;
         }

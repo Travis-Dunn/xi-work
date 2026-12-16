@@ -6,6 +6,19 @@ import javax.swing.*;
 import java.awt.*;
 
 public class ErrorHandler {
+
+    /**
+     * Why something failed, in a few words for the screen: the message of
+     * the exception or of what caused it, never a class name with a
+     * package.
+     */
+    public static String reason(Throwable e) {
+        Throwable cause = (e instanceof java.util.concurrent.ExecutionException
+                && e.getCause() != null) ? e.getCause() : e;
+        return (cause.getMessage() != null && !cause.getMessage().isBlank())
+                ? cause.getMessage() : cause.getClass().getSimpleName();
+    }
+
     private static final String MISSING_STR = "MISSING STR";
 
     /**
@@ -34,7 +47,6 @@ public class ErrorHandler {
 
         JLabel header = new JLabel(hdg);
         header.setFont(header.getFont().deriveFont(Font.BOLD, 15f));
-        // Errors are red; orange is for warnings (SoW #6, #7).
         header.setForeground(Colors.RED);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
         pnl.add(header);
@@ -50,7 +62,7 @@ public class ErrorHandler {
 
         pnl.add(Box.createVerticalStrut(14));
 
-        JButton dismissButton = new JButton("Ok");
+        JButton dismissButton = new JButton("OK");
         dismissButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         dismissButton.addActionListener(e -> dlg.dispose());
         pnl.add(dismissButton);

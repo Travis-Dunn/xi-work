@@ -9,9 +9,6 @@ import com.imet.device.X4Settings;
 import com.imet.plugin.Loader;
 import com.imet.plugin.PluginTest;
 import java.util.function.Consumer;
-import com.imet.serial.DeviceScanner;
-import com.imet.serial.DeviceScannerListener;
-import com.imet.serial.DiscoveredDevice;
 
 import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
@@ -19,7 +16,6 @@ import javax.swing.event.PopupMenuListener;
 import java.awt.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 
 import jssc.SerialPortList;
 
@@ -27,22 +23,22 @@ import jssc.SerialPortList;
  * Hardware view panel. Displays a product-selection card on a light-gray
  * background with radio buttons for each supported product.
  * <p>
- * When iMet-X4 is selected the panel shows connection controls for
- * the two host-facing serial ports:
+ * When iMet-XQ2 is selected the panel shows one connection row: a COM
+ * port, fixed at 57600 baud, 8N1.  When iMet-X4 is selected it shows
+ * connection controls for the two host-facing serial ports:
  * <ul>
  *   <li><b>J1</b> — USB configuration port. Fixed at 115200 baud, 8N1.
  *       The user only selects a COM port and clicks Connect.</li>
  *   <li><b>J3</b> — UART TTL data-output port. Fixed at 8N1 but the baud
  *       rate is configurable (supported: 9600, 19200, 38400, 57600, 115200).
- *       Disabled until J1 is connected; on J1 connect the software would
- *       normally query {@code /CJ3?} and auto-set the returned rate.</li>
+ *       Disabled until J1 is connected; on J1 connect the baud menu is
+ *       set to the rate read from the device.</li>
  * </ul>
  * <p>
  * Per SoW: serial number, firmware version and reprogramming controls are
- * <b>not</b> present on this screen — they will live elsewhere (TBD).
+ * <b>not</b> present on this screen.
  */
-public class HardwarePanel extends JPanel implements DeviceScannerListener {
-    private Set<DiscoveredDevice> discoveredDevices = Set.of();
+public class HardwarePanel extends JPanel {
 
     private static final Color BACKGROUND   = new Color(228, 230, 235);
     private static final Color CARD_BG      = Color.WHITE;
@@ -57,16 +53,13 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     private static final String[] J3_BAUD_RATES =
             {"9600", "19200", "38400", "57600", "115200"};
 
-    // ── iMet-X4: J1 widgets ──
     private JComboBox<String> j1ComPortCombo;
     private JButton j1ConnectButton;
 
-    // ── iMet-X4: J3 widgets ──
     private JComboBox<String> j3ComPortCombo;
     private JComboBox<String> j3BaudCombo;
     private JButton j3ConnectButton;
 
-    // ── XQ2 widgets ──
     private JComboBox<String> xq2ComPortCombo;
     private JButton xq2ConnectButton;
 
@@ -74,7 +67,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     private final JPanel detailsCardPanel;
     private final CardLayout detailsCardLayout;
 
-    /** Tracks simulated connection state for J1. */
+    /** Tracks connection state for J1. */
     private boolean j1Connected = false;
 
     /** Active J1 serial connection, if any. */
@@ -89,10 +82,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
     /** Indicator labels keyed by product name for each column. */
     private final Map<String, JLabel> lexiconIndicators = new LinkedHashMap<>();
     private final Map<String, JLabel> pluginIndicators = new LinkedHashMap<>();
-    private final Map<String, JLabel> detectedIndicators = new LinkedHashMap<>();
-
-    /** All components in the "Detected" column (header + indicators) for show/hide. */
-    private final java.util.List<JComponent> detectedColumnComponents = new java.util.ArrayList<>();
 
     /** Tracks whether a lexicon / plugin is available for each product. */
     private final Map<String, Boolean> lexiconAvailable = new LinkedHashMap<>();
@@ -109,6 +98,35 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      * the Configuration panel.
      */
     private Consumer<X4Connection> connectionListener;
+
+    /**
+     * Asked before Disconnect is acted on; returns false to leave the
+     * device connected. May be null.
+     */
+    private java.util.function.BooleanSupplier interruptCheck;
+
+    public void setInterruptCheck(java.util.function.BooleanSupplier check) {
+        this.interruptCheck = check;
+    }
+
+    private boolean mayDisconnect() {
+        return interruptCheck == null || interruptCheck.getAsBoolean();
+    }
+
+    /** The product whose controls are showing; null if none. */
+    private String selectedProduct;
+
+    private final java.util.List<JRadioButton> productRadios = new java.util.ArrayList<>();
+
+    /**
+     * Another product can't be chosen while this tab is connected, or
+     * connecting: its screens would replace the connected device's.
+     */
+    private void setProductChoiceEnabled(boolean enabled) {
+        for (JRadioButton radio : productRadios) {
+            radio.setEnabled(enabled);
+        }
+    }
 
     public void setDeviceSelectionListener(DeviceSelectionListener listener) {
         this.deviceSelectionListener = listener;
@@ -164,18 +182,14 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         return j3Connected ? j3Connection : null;
     }
 
-    /** The port scanner shared by every tab. */
-    private final DeviceScanner scanner;
-
     /** True once this panel's tab has been closed. */
     private boolean closed;
 
-    public HardwarePanel(DeviceScanner scanner) {
+    public HardwarePanel() {
         setLayout(new BorderLayout());
         setBackground(BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
-        // White card container.
         JPanel card = new JPanel(new BorderLayout(24, 12));
         card.setBackground(CARD_BG);
         card.setBorder(BorderFactory.createCompoundBorder(
@@ -183,7 +197,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 BorderFactory.createEmptyBorder(16, 20, 16, 20)
         ));
 
-        // ── Left side: heading + product radio buttons ──
         JPanel leftPanel = new JPanel();
         leftPanel.setLayout(new BoxLayout(leftPanel, BoxLayout.Y_AXIS));
         leftPanel.setBackground(CARD_BG);
@@ -211,10 +224,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         pgc.fill = GridBagConstraints.NONE;
         pgc.insets = new Insets(0, 0, 0, 8);
 
-        // ── Header row (gridy = 0) ──
         pgc.gridy = 0;
         pgc.gridx = 0;
-        productGrid.add(Box.createHorizontalStrut(1), pgc); // empty above radio buttons
+        productGrid.add(Box.createHorizontalStrut(1), pgc);
 
         pgc.anchor = GridBagConstraints.CENTER;
 
@@ -230,27 +242,19 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         pluginHeader.setForeground(SECONDARY_GRAY);
         productGrid.add(pluginHeader, pgc);
 
-        pgc.gridx = 3;
-        JLabel detectedHeader = new JLabel("Detected");
-        detectedHeader.setFont(detectedHeader.getFont().deriveFont(Font.PLAIN, 10f));
-        detectedHeader.setForeground(SECONDARY_GRAY);
-        detectedHeader.setVisible(false);
-        productGrid.add(detectedHeader, pgc);
-        detectedColumnComponents.add(detectedHeader);
-
         pgc.anchor = GridBagConstraints.WEST;
 
-        // ── Product rows (gridy = 1..4) ──
         for (int i = 0; i < products.length; i++) {
             String product = products[i];
 
-            pgc.gridy = i + 1; // offset by 1 for header row
+            pgc.gridy = i + 1;
 
             pgc.gridx = 0;
             JRadioButton radio = new JRadioButton(product);
             radio.setFont(radio.getFont().deriveFont(Font.PLAIN, 13f));
             radio.setBackground(CARD_BG);
             productGroup.add(radio);
+            productRadios.add(radio);
             productGrid.add(radio, pgc);
 
             pgc.anchor = GridBagConstraints.CENTER;
@@ -265,13 +269,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             productGrid.add(pluginInd, pgc);
             pluginIndicators.put(product, pluginInd);
 
-            pgc.gridx = 3;
-            JLabel detectedInd = createIndicator(false);
-            detectedInd.setVisible(false);
-            productGrid.add(detectedInd, pgc);
-            detectedIndicators.put(product, detectedInd);
-            detectedColumnComponents.add(detectedInd);
-
             pgc.anchor = GridBagConstraints.WEST;
 
             lexiconAvailable.put(product, false);
@@ -284,7 +281,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
         card.add(leftPanel, BorderLayout.WEST);
 
-        // ── Right side: product-specific connection panels (CardLayout) ──
         detailsCardLayout = new CardLayout();
         detailsCardPanel = new JPanel(detailsCardLayout);
         detailsCardPanel.setBackground(CARD_BG);
@@ -299,19 +295,15 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         detailsWrapper.add(detailsCardPanel, BorderLayout.NORTH);
         card.add(detailsWrapper, BorderLayout.CENTER);
 
-        // Wrap so the card sits at the top and doesn't stretch vertically.
         JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setBackground(BACKGROUND);
         wrapper.add(card, BorderLayout.NORTH);
 
         add(wrapper, BorderLayout.CENTER);
-
-        this.scanner = scanner;
-        scanner.addListener(this);
     }
 
     /**
-     * Called when this panel's tab is closed: disconnects J3 and J1, so
+     * Called when this panel's tab is closed: disconnects J3 and J1, or the XQ2, so
      * their ports are free for another tab or another program.  Without
      * this a closed tab would keep its ports open, with nothing left on
      * screen to disconnect them.
@@ -324,12 +316,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         if (j1Connected) {
             onJ1Connect(); // the Disconnect path; takes J3 down first
         }
-        scanner.removeListener(this);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  iMet-X4 details panel — J1 and J3 connection rows
-    // ────────────────────────────────────────────────────────────────────────
 
     private JPanel buildIMetX4Panel() {
         JPanel panel = new JPanel(new GridBagLayout());
@@ -340,9 +327,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         gbc.fill = GridBagConstraints.NONE;
         gbc.insets = new Insets(0, 12, 0, 12);
 
-        // ── J1 row (gridy = 0) ──
-
-        // Row label
         gbc.gridx = 0;
         gbc.gridy = 0;
         gbc.gridheight = 1;
@@ -350,23 +334,19 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         j1Label.setFont(j1Label.getFont().deriveFont(Font.BOLD, 13f));
         panel.add(j1Label, gbc);
 
-        // COM Port dropdown
         gbc.gridx = 1;
-        j1ComPortCombo = new JComboBox<>(new String[]{"Please select a COM port"});
+        j1ComPortCombo = new JComboBox<>(new String[]{PORT_PLACEHOLDER});
         j1ComPortCombo.setPreferredSize(new Dimension(190, 28));
-        j1ComPortCombo.setPrototypeDisplayValue("Please select a COM port");
+        j1ComPortCombo.setPrototypeDisplayValue(PORT_PLACEHOLDER);
         addPortRefreshListener(j1ComPortCombo);
         panel.add(createFieldColumn("COM Port", j1ComPortCombo), gbc);
 
-        // Baud Rate (fixed label)
         gbc.gridx = 2;
         panel.add(createInfoColumn("Baud Rate", "115200"), gbc);
 
-        // Encoding (fixed label)
         gbc.gridx = 3;
         panel.add(createInfoColumn("Encoding", "8N1"), gbc);
 
-        // Connect button
         gbc.gridx = 4;
         gbc.anchor = GridBagConstraints.SOUTHWEST;
         j1ConnectButton = createStyledButton("Connect");
@@ -377,9 +357,11 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         panel.add(j1BtnWrap, gbc);
         gbc.anchor = GridBagConstraints.WEST;
 
-        j1ConnectButton.addActionListener(e -> onJ1Connect());
-
-        // ── Vertical spacer (gridy = 1) ──
+        j1ConnectButton.addActionListener(e -> {
+            if (!j1Connected || mayDisconnect()) {
+                onJ1Connect();
+            }
+        });
 
         gbc.gridx = 0;
         gbc.gridy = 1;
@@ -387,35 +369,28 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         panel.add(Box.createVerticalStrut(12), gbc);
         gbc.gridwidth = 1;
 
-        // ── J3 row (gridy = 2) ──
-
-        // Row label
         gbc.gridx = 0;
         gbc.gridy = 2;
         JLabel j3Label = new JLabel("J3");
         j3Label.setFont(j3Label.getFont().deriveFont(Font.BOLD, 13f));
         panel.add(j3Label, gbc);
 
-        // COM Port dropdown
         gbc.gridx = 1;
-        j3ComPortCombo = new JComboBox<>(new String[]{"Please select a COM port"});
+        j3ComPortCombo = new JComboBox<>(new String[]{PORT_PLACEHOLDER});
         j3ComPortCombo.setPreferredSize(new Dimension(190, 28));
-        j3ComPortCombo.setPrototypeDisplayValue("Please select a COM port");
+        j3ComPortCombo.setPrototypeDisplayValue(PORT_PLACEHOLDER);
         addPortRefreshListener(j3ComPortCombo);
         panel.add(createFieldColumn("COM Port", j3ComPortCombo), gbc);
 
-        // Baud Rate dropdown (populated per manual section 3.3.3)
         gbc.gridx = 2;
         j3BaudCombo = new JComboBox<>(J3_BAUD_RATES);
         j3BaudCombo.setSelectedItem("115200"); // factory default
         j3BaudCombo.setPreferredSize(new Dimension(100, 28));
         panel.add(createFieldColumn("Baud Rate", j3BaudCombo), gbc);
 
-        // Encoding (fixed label)
         gbc.gridx = 3;
         panel.add(createInfoColumn("Encoding", "8N1"), gbc);
 
-        // Connect button
         gbc.gridx = 4;
         gbc.anchor = GridBagConstraints.SOUTHWEST;
         j3ConnectButton = createStyledButton("Connect");
@@ -428,15 +403,10 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
         j3ConnectButton.addActionListener(e -> onJ3Connect());
 
-        // J3 starts disabled — requires J1 connection first.
         setJ3Enabled(false);
 
         return panel;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  XQ2 details panel — single connection row
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * XQ2 panel: COM Port (dropdown) | Baud Rate: 57600 (label) |
@@ -452,23 +422,19 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         gbc.insets = new Insets(0, 12, 0, 12);
         gbc.gridy = 0;
 
-        // COM Port dropdown
         gbc.gridx = 0;
-        xq2ComPortCombo = new JComboBox<>(new String[]{"Please select a COM port"});
+        xq2ComPortCombo = new JComboBox<>(new String[]{PORT_PLACEHOLDER});
         xq2ComPortCombo.setPreferredSize(new Dimension(190, 28));
-        xq2ComPortCombo.setPrototypeDisplayValue("Please select a COM port");
+        xq2ComPortCombo.setPrototypeDisplayValue(PORT_PLACEHOLDER);
         addPortRefreshListener(xq2ComPortCombo);
         panel.add(createFieldColumn("COM Port", xq2ComPortCombo), gbc);
 
-        // Baud Rate (fixed label)
         gbc.gridx = 1;
         panel.add(createInfoColumn("Baud Rate", "57600"), gbc);
 
-        // Encoding (fixed label)
         gbc.gridx = 2;
         panel.add(createInfoColumn("Encoding", "8N1"), gbc);
 
-        // Connect button
         gbc.gridx = 3;
         gbc.anchor = GridBagConstraints.SOUTHWEST;
         xq2ConnectButton = createStyledButton("Connect");
@@ -478,14 +444,14 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         btnWrap.add(xq2ConnectButton, BorderLayout.CENTER);
         panel.add(btnWrap, gbc);
 
-        xq2ConnectButton.addActionListener(e -> onXQ2Connect());
+        xq2ConnectButton.addActionListener(e -> {
+            if (xq2Connection == null || mayDisconnect()) {
+                onXQ2Connect();
+            }
+        });
 
         return panel;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Helper: field column (label + editable widget)
-    // ────────────────────────────────────────────────────────────────────────
 
     private JPanel createFieldColumn(String labelText, JComponent field) {
         JPanel col = new JPanel();
@@ -534,10 +500,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         return col;
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  J3 enable / disable
-    // ────────────────────────────────────────────────────────────────────────
-
     /** Enables or disables the entire J3 row. */
     private void setJ3Enabled(boolean enabled) {
         j3ComPortCombo.setEnabled(enabled);
@@ -545,11 +507,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         j3ConnectButton.setEnabled(enabled);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  COM port enumeration
-    // ────────────────────────────────────────────────────────────────────────
-
-    private static final String PORT_PLACEHOLDER = "Please select a COM port";
+    private static final String PORT_PLACEHOLDER = "Select a COM port";
 
     /**
      * Attaches a {@link PopupMenuListener} that refreshes the port list
@@ -584,7 +542,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             combo.addItem(port);
         }
 
-        // Restore previous selection if the port is still present.
         if (previousSelection != null && !PORT_PLACEHOLDER.equals(previousSelection)) {
             boolean found = false;
             for (String port : ports) {
@@ -596,10 +553,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             combo.setSelectedItem(found ? previousSelection : PORT_PLACEHOLDER);
         }
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Indicator helpers
-    // ────────────────────────────────────────────────────────────────────────
 
     private static final String ICON_CHECK = "\u2713"; // ✓
     private static final String ICON_X     = "\u2717"; // ✗
@@ -622,19 +575,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         label.setForeground(ok ? DETECTED_GREEN : ERROR_RED);
     }
 
-    /**
-     * Shows or hides the "Detected" column (header + all per-product
-     * indicators).  Called by the owning frame when the manufacturing
-     * features toggle changes.
-     */
-    public void setManufacturingEnabled(boolean enabled) {
-        for (JComponent comp : detectedColumnComponents) {
-            comp.setVisible(enabled);
-        }
-        revalidate();
-        repaint();
-    }
-
     /** Updates the lexicon indicator for the given product. */
     public void setLexiconAvailable(String product, boolean available) {
         lexiconAvailable.put(product, available);
@@ -649,29 +589,25 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         if (ind != null) setIndicator(ind, available);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Product selection handler
-    // ────────────────────────────────────────────────────────────────────────
-
     private void onProductSelected(String product) {
-        // IMet-XF and IMet-4RSB are placeholders — selecting them does nothing.
-        if ("iMet-XF".equals(product) || "iMet-4RSB".equals(product)) {
-            detailsCardPanel.setVisible(false);
+        if (product.equals(selectedProduct)) {
             return;
         }
-
+        boolean supported = !"iMet-XF".equals(product) && !"iMet-4RSB".equals(product);
         boolean hasLexicon = Boolean.TRUE.equals(lexiconAvailable.get(product));
         boolean hasPlugin  = Boolean.TRUE.equals(pluginAvailable.get(product));
 
-        if (!hasLexicon || !hasPlugin) {
-            detailsCardPanel.setVisible(false);
+        if (supported && (!hasLexicon || !hasPlugin)) {
             productGroup.clearSelection();
             showMissingResourceNotice(product, hasLexicon, hasPlugin);
-            return;
+            product = null;
         }
+        selectedProduct = product;
 
-        detailsCardPanel.setVisible(true);
-        detailsCardLayout.show(detailsCardPanel, product);
+        detailsCardPanel.setVisible(supported && product != null);
+        if (supported && product != null) {
+            detailsCardLayout.show(detailsCardPanel, product);
+        }
         revalidate();
         repaint();
 
@@ -679,10 +615,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             deviceSelectionListener.onDeviceSelected(product);
         }
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Connection handlers
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Handles the J1 Connect / Disconnect button.
@@ -697,9 +629,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      * On <b>Disconnect</b>: closes the port and resets the UI.
      */
     private void onJ1Connect() {
-        // ── Disconnect path ──
         if (j1Connected) {
-            // J3 cannot exist without J1 — tear it down first if active.
+            // J3 cannot exist without J1.
             if (j3Connected) {
                 forceDisconnectJ3();
             }
@@ -711,12 +642,12 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             j1ConnectButton.setText("Connect");
             j1ConnectButton.setBackground(BUTTON_COLOR);
             j1ComPortCombo.setEnabled(true);
+            setProductChoiceEnabled(true);
             setJ3Enabled(false);
             if (connectionListener != null) connectionListener.accept(null);
             return;
         }
 
-        // ── Connect path ──
         String selectedPort = (String) j1ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
             showErrorNotice("Select a COM port.");
@@ -731,9 +662,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             return;
         }
 
-        // Disable the button while the connection attempt runs.
         j1ConnectButton.setEnabled(false);
-        j1ConnectButton.setText("Connecting...");
+        j1ConnectButton.setText("Connecting\u2026");
+        setProductChoiceEnabled(false);
 
         new SwingWorker<Void, Void>() {
             private String errorMessage;
@@ -755,20 +686,21 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 try {
                     connection.connect(selectedPort);
 
-                    // Read every setting once, here. The Configuration and
-                    // Data screens use this same read; the J3 baud rate
-                    // below comes from it too.
+                    // The only read of the settings: the Configuration and
+                    // Data screens and the J3 baud menu all use it.
                     settings = connection.readSettings();
 
                     openedConnection = connection;
 
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
+                    // A LinkageError is a plugin jar or serial library
+                    // that doesn't match this build.
                     Console.log("J1 connect failed: " + e);
                     // The port may already be open (the handshake passed
                     // but a later step failed), so release it or the next
                     // attempt finds the port busy.
                     connection.disconnect();
-                    errorMessage = e.getMessage();
+                    errorMessage = describe(e);
                 }
                 if (openedConnection != null && openedConnection.isLost()) {
                     // The cable came out while the settings were read.
@@ -789,13 +721,12 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     return;
                 }
                 if (errorMessage != null) {
-                    // ── Connection failed ──
                     j1ConnectButton.setText("Connect");
                     j1ConnectButton.setBackground(BUTTON_COLOR);
                     j1ConnectButton.setEnabled(true);
+                    setProductChoiceEnabled(true);
                     showErrorNotice(errorMessage);
                 } else {
-                    // ── Connection succeeded ──
                     j1Connection = openedConnection;
                     j1Connected = true;
                     j1ConnectButton.setText("Disconnect");
@@ -804,12 +735,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     j1ComPortCombo.setEnabled(false);
                     setJ3Enabled(true);
 
-                    // Notify interested panels (e.g. ConfigurationPanel) that a
-                    // connection is now available.
                     if (connectionListener != null) connectionListener.accept(j1Connection);
 
-                    // Set the J3 baud menu to the device's rate (#9), and
-                    // say so if that or any other setting wasn't read.
+                    // #9: the J3 baud menu takes the device's rate.
                     String problem = applyJ3Baud(settings.j3BaudRate());
                     String unread = describeUnread(settings);
                     if (problem != null && unread != null) {
@@ -824,9 +752,14 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         }.execute();
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  A connection lost (its cable pulled out)
-    // ────────────────────────────────────────────────────────────────────────
+    /** Why a connection attempt failed, in words; never null. */
+    private static String describe(Throwable e) {
+        if (e instanceof LinkageError) {
+            return "The plugin or serial library does not match this version of the"
+                    + " application (" + e.getClass().getSimpleName() + ").";
+        }
+        return (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
+    }
 
     private static String lostMessage(String what, String port) {
         return "The connection to the " + what + " on " + port + " was lost.<br><br>"
@@ -874,7 +807,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      */
     private String applyJ3Baud(String baud) {
         if (baud == null) {
-            // No response to /CJ3? — warn but don't block the user.
             return "The device did not report its J3 baud rate.<br><br>"
                     + "The baud rate menu is unchanged. "
                     + "Verify the rate before connecting J3.";
@@ -897,7 +829,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      */
     private static String describeUnread(X4Settings settings) {
         java.util.List<String> unread = new java.util.ArrayList<>(settings.missing());
-        unread.remove("J3 Baud Rate"); // applyJ3Baud() reports this one
+        unread.remove("J3 Baud Rate");
         if (unread.isEmpty()) {
             return null;
         }
@@ -944,9 +876,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      * rate shown in the J3 dropdown with 8-N-1 settings (no handshake —
      * J3 is a data-output port, not a command port).  Runs on a background
      * thread to avoid blocking the EDT.  On success the button turns green
-     * and shows "Connected"; on failure an error dialog appears.
+     * and shows "Disconnect"; on failure an error dialog appears.
      * <p>
-     * On <b>Connected</b> (i.e. already connected): closes the port and
+     * On <b>Disconnect</b> (i.e. already connected): closes the port and
      * resets the J3 UI row.
      */
     private void onJ3Connect() {
@@ -955,13 +887,11 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             return;
         }
 
-        // ── Disconnect path ──
         if (j3Connected) {
             forceDisconnectJ3();
             return;
         }
 
-        // ── Connect path ──
         String selectedPort = (String) j3ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
             showErrorNotice("Select a COM port for J3.");
@@ -977,9 +907,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             return;
         }
 
-        // Disable controls while the connection attempt runs.
         j3ConnectButton.setEnabled(false);
-        j3ConnectButton.setText("Connecting...");
+        j3ConnectButton.setText("Connecting\u2026");
         j3ComPortCombo.setEnabled(false);
         j3BaudCombo.setEnabled(false);
 
@@ -996,8 +925,9 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                             () -> onJ3Lost(connection, selectedPort)));
                     connection.connect(selectedPort, finalBaudRate);
                     opened = connection;
-                } catch (Exception e) {
-                    errorMessage = e.getMessage();
+                } catch (Exception | LinkageError e) {
+                    Console.log("J3 connect failed: " + e);
+                    errorMessage = describe(e);
                 }
                 return null;
             }
@@ -1005,7 +935,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             @Override
             protected void done() {
                 if (errorMessage != null) {
-                    // ── Connection failed — restore controls ──
                     j3ConnectButton.setText("Connect");
                     j3ConnectButton.setBackground(BUTTON_COLOR);
                     j3ConnectButton.setEnabled(true);
@@ -1013,7 +942,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     j3BaudCombo.setEnabled(true);
                     showErrorNotice(errorMessage);
                 } else {
-                    // ── Connection succeeded ──
                     if (!j1Connected) {
                         // J1 was disconnected while J3 was opening.
                         opened.disconnect();
@@ -1029,7 +957,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     j3ConnectButton.setText("Disconnect");
                     j3ConnectButton.setBackground(DETECTED_GREEN);
                     j3ConnectButton.setEnabled(true);
-                    // Port and baud are locked while connected.
                     j3ComPortCombo.setEnabled(false);
                     j3BaudCombo.setEnabled(false);
                 }
@@ -1068,18 +995,17 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
      * On <b>Disconnect</b>: closes the port and resets the row.
      */
     private void onXQ2Connect() {
-        // ── Disconnect path ──
         if (xq2Connection != null) {
             xq2Connection.disconnect();
             xq2Connection = null;
             xq2ConnectButton.setText("Connect");
             xq2ConnectButton.setBackground(BUTTON_COLOR);
             xq2ComPortCombo.setEnabled(true);
+            setProductChoiceEnabled(true);
             if (xq2ConnectionListener != null) xq2ConnectionListener.accept(null);
             return;
         }
 
-        // ── Connect path ──
         String selectedPort = (String) xq2ComPortCombo.getSelectedItem();
         if (selectedPort == null || PORT_PLACEHOLDER.equals(selectedPort)) {
             showErrorNotice("Select a COM port.");
@@ -1094,7 +1020,8 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         }
 
         xq2ConnectButton.setEnabled(false);
-        xq2ConnectButton.setText("Connecting...");
+        xq2ConnectButton.setText("Connecting\u2026");
+        setProductChoiceEnabled(false);
 
         new SwingWorker<Void, Void>() {
             private String errorMessage;
@@ -1113,10 +1040,10 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                     connection.connect(selectedPort);
                     settings = connection.readSettings();
                     opened = connection;
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     Console.log("XQ2 connect failed: " + e);
                     connection.disconnect();
-                    errorMessage = e.getMessage();
+                    errorMessage = describe(e);
                 }
                 if (opened != null && opened.isLost()) {
                     // The cable came out while the settings were read.
@@ -1140,6 +1067,7 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
                 if (errorMessage != null) {
                     xq2ConnectButton.setText("Connect");
                     xq2ConnectButton.setBackground(BUTTON_COLOR);
+                    setProductChoiceEnabled(true);
                     showErrorNotice(errorMessage);
                     return;
                 }
@@ -1157,10 +1085,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             }
         }.execute();
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Notification dialogs
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Warning shown when a product is selected but its lexicon and/or
@@ -1193,15 +1117,16 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
 
         if (!hasLexicon && !hasPlugin) {
             sb.append("No lexicon or plugin was found. "
-                    + "Place the lexicon file in the <b>\\lexicons</b> "
-                    + "directory and the plugin file in the <b>\\plugins</b> directory.");
+                    + "Place the lexicon file in the <b>lexicons</b> "
+                    + "folder and the plugin file in the <b>plugins</b> folder.");
         } else if (!hasLexicon) {
             sb.append("No lexicon file was found. "
-                    + "Place the lexicon file in the <b>\\lexicons</b> directory.");
+                    + "Place the lexicon file in the <b>lexicons</b> folder.");
         } else {
             sb.append("No plugin was found. "
-                    + "Place the plugin file in the <b>\\plugins</b> directory.");
+                    + "Place the plugin file in the <b>plugins</b> folder.");
         }
+        sb.append("<br><br>Location: ").append(com.imet.AppPaths.home());
 
         sb.append("</body></html>");
 
@@ -1216,58 +1141,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         okButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         okButton.addActionListener(e -> dialog.dispose());
         content.add(okButton);
-
-        dialog.setContentPane(content);
-        dialog.pack();
-        dialog.setLocationRelativeTo(owner);
-        dialog.setAlwaysOnTop(true);
-        dialog.setVisible(true);
-    }
-
-    /**
-     * Non-modal warning shown when a Connect button is clicked.
-     * Describes what would happen during a real connection.
-     */
-    private void showSimulatedPortNotice(String port, String baud, String encoding) {
-        Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(owner, "Simulated Connection");
-        dialog.setModal(false);
-        dialog.setResizable(false);
-
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
-        content.setBackground(CARD_BG);
-
-        JLabel heading = new JLabel("Simulated Connection \u2014 " + port);
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 15f));
-        heading.setForeground(WARN_ORANGE);
-        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(heading);
-
-        content.add(Box.createVerticalStrut(10));
-
-        String message = "<html><body style='width:320px;'>"
-                + "Serial connectivity is not yet implemented. "
-                + "In a real build the software would now open the selected COM port "
-                + "at <b>" + baud + " baud, " + encoding + "</b>"
-                + (port.equals("J1")
-                ? " and send <code>/ACK?</code> to verify the device is responding, "
-                + "then query <code>/CJ3?</code> to determine the J3 baud rate."
-                : ".")
-                + "<br><br>No actual device communication has occurred."
-                + "</body></html>";
-        JLabel body = new JLabel(message);
-        body.setFont(body.getFont().deriveFont(Font.PLAIN, 13f));
-        body.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(body);
-
-        content.add(Box.createVerticalStrut(14));
-
-        JButton dismissButton = new JButton("Acknowledged");
-        dismissButton.setAlignmentX(Component.LEFT_ALIGNMENT);
-        dismissButton.addActionListener(e -> dialog.dispose());
-        content.add(dismissButton);
 
         dialog.setContentPane(content);
         dialog.pack();
@@ -1328,10 +1201,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         dialog.setVisible(true);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Tab renaming
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Walk up the component tree to find the enclosing JTabbedPane and
      * rename the tab that contains this panel to the selected product name.
@@ -1359,10 +1228,6 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
             comp = parent;
         }
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Styled button (matches ConfigurationPanel style)
-    // ────────────────────────────────────────────────────────────────────────
 
     private JButton createStyledButton(String text) {
         JButton button = new JButton(text) {
@@ -1406,24 +1271,5 @@ public class HardwarePanel extends JPanel implements DeviceScannerListener {
         button.setOpaque(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return button;
-    }
-
-    @Override
-    public void onDevicesChanged(Set<DiscoveredDevice> devices) {
-        this.discoveredDevices = devices;
-
-        // Build a set of product names that have a detected device.
-        Set<String> detectedProducts = new java.util.HashSet<>();
-        for (DiscoveredDevice device : devices) {
-            switch (device.deviceType()) {
-                case IMET_X4 -> detectedProducts.add("iMet-X4");
-                // Future device types map here.
-            }
-        }
-
-        // Update each detected indicator.
-        for (Map.Entry<String, JLabel> entry : detectedIndicators.entrySet()) {
-            setIndicator(entry.getValue(), detectedProducts.contains(entry.getKey()));
-        }
     }
 }

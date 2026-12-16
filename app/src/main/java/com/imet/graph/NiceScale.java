@@ -102,7 +102,6 @@ public final class NiceScale {
                 return ticks.stream().mapToDouble(Double::doubleValue).toArray();
             }
         }
-        // Less than a 1-2-5 step wide: round numbers, evenly spaced.
         int[] step = niceStep((upper - lower) / TARGET_STEPS);
         List<Double> ticks = new ArrayList<>();
         long k = (long) Math.ceil(ratio(lower, step) - 1e-9);
@@ -141,26 +140,65 @@ public final class NiceScale {
      * 0.05, 0.10, 0.15, and never 30.000000000000004.
      */
     public static NumberFormat format(double step) {
+        return format(step, 1);
+    }
+
+    /**
+     * As {@link #format(double)}, for an axis whose values reach
+     * {@code largest} either side of zero. Very large and very small
+     * values are written with an exponent, to as many digits as it takes
+     * to tell one step from the next.
+     */
+    public static NumberFormat format(double step, double largest) {
         DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.ROOT);
         if (!(step > 0) || !Double.isFinite(step)) {
             return new DecimalFormat("0.######", symbols);
         }
         int exponent = (int) Math.floor(Math.log10(step) + 1e-9);
-        if (exponent >= 7 || exponent <= -7) {
-            return new DecimalFormat("0.###E0", symbols);
+        int top = (Math.abs(largest) > 0 && Double.isFinite(largest))
+                ? (int) Math.floor(Math.log10(Math.abs(largest)) + 1e-9) : exponent;
+        if (top >= 9 || top <= -5) {
+            int digits = Math.max(0, top - exponent);
+            return new DecimalFormat(digits == 0 ? "0E0" : "0." + "0".repeat(digits) + "E0", symbols);
         }
         int decimals = Math.max(0, -exponent);
         // 2.5 is not a step here, so one digit of the step is enough.
         return new DecimalFormat(decimals == 0 ? "0" : "0." + "0".repeat(decimals), symbols);
     }
 
-    /** A label for one value on a logarithmic axis, e.g. 0.002, 50, 1E9. */
+    /**
+     * A label for one tick of a logarithmic axis, written out in full:
+     * 0.002, 10.5, 50, 1E9. The ticks are round numbers, so this is short.
+     */
     public static String logLabel(double value) {
-        double magnitude = Math.pow(10, Math.floor(Math.log10(Math.abs(value)) + 1e-9));
-        return format(magnitude).format(value);
+        double size = Math.abs(value);
+        if (size != 0 && (size >= 1e9 || size < 1e-5)) {
+            return new DecimalFormat("0.###E0", DecimalFormatSymbols.getInstance(Locale.ROOT))
+                    .format(value);
+        }
+        return new java.math.BigDecimal(Double.toString(value)).stripTrailingZeros()
+                .toPlainString();
     }
 
-    // ── 1-2-5 arithmetic ────────────────────────────────────────────────────
+    /**
+     * Logarithmic limits that the user arrived at by dragging or
+     * scrolling, rounded to two digits: near enough for each small move
+     * to take effect, and still numbers a person would type.
+     */
+    public static Scale snappedLog(double lower, double upper) {
+        double low = twoDigits(lower);
+        double high = twoDigits(upper);
+        return (low > 0 && high > low) ? new Scale(low, high, 0) : new Scale(lower, upper, 0);
+    }
+
+    private static double twoDigits(double value) {
+        if (!(value > 0) || !Double.isFinite(value)) {
+            return value;
+        }
+        return new java.math.BigDecimal(value)
+                .round(new java.math.MathContext(2)).doubleValue();
+    }
+
     // A step is kept as {mantissa, exponent}, meaning mantissa × 10^exponent,
     // so that multiples of it come out exact (0.3, not 0.30000000000000004).
 

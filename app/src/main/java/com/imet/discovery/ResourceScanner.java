@@ -58,10 +58,6 @@ public class ResourceScanner {
         });
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Lifecycle
-    // ────────────────────────────────────────────────────────────────────────
-
     /** Starts scanning at approximately 1 Hz. Safe to call repeatedly. */
     public void start() {
         if (scanTask == null || scanTask.isCancelled()) {
@@ -84,10 +80,6 @@ public class ResourceScanner {
         }
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Listener management
-    // ────────────────────────────────────────────────────────────────────────
-
     public void addListener(ResourceScannerListener listener) {
         listeners.add(listener);
     }
@@ -95,10 +87,6 @@ public class ResourceScanner {
     public void removeListener(ResourceScannerListener listener) {
         listeners.remove(listener);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Core scan
-    // ────────────────────────────────────────────────────────────────────────
 
     private void scan() {
         try {

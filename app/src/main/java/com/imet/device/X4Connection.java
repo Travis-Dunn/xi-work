@@ -115,9 +115,8 @@ public class X4Connection implements AutoCloseable {
             throw new IOException("Connection interrupted.", e);
         }
 
-        // The port is open. Start the reader before anything else reads:
-        // from here on it is the only reader, and the plugin's transport
-        // gets its bytes from it.
+        // The reader starts before the plugin does anything: the plugin's
+        // transport gets its bytes only from the reader.
         SerialPortTransport opened = new SerialPortTransport(port, "J1");
         transport = opened;
         opened.setWriteFailureListener(why -> lost(opened, why));
@@ -128,8 +127,7 @@ public class X4Connection implements AutoCloseable {
         });
         startReader(port, transport);
 
-        // Let the plugin check that an X4 is on it. Any failure from the
-        // plugin must still release the port.
+        // Any failure from the plugin must still release the port.
         try {
             Console.log("J1 plugin startComm (ACK handshake)");
             plugin.setTransport(transport);
@@ -219,44 +217,56 @@ public class X4Connection implements AutoCloseable {
     /**
      * Brings the device to the given settings (SoW #26): sends the ones
      * that differ from what the device was last known to hold, reads all
-     * its settings back, and repeats for any that still differ. The
-     * device's settings as last read are kept for {@link #getSettings}.
+     * its settings back, and repeats for any that still differ. Settings
+     * not fully read are read again first, and nothing is sent unless
+     * they all can be. The device's settings as last read are kept for
+     * {@link #getSettings}.
      * Takes from a few seconds to tens of seconds, depending on how much
      * changes and how fast the device answers, so don't call it on the
      * EDT. Never throws.
      *
      * @param wanted the settings to write, from {@link X4Settings#toWrite}
      * @return the settings the device does not now hold as asked, by name;
-     *         empty if it holds them all
+     *         empty if it holds them all. If {@link #getSettings} is then
+     *         incomplete, they could not be read rather than were refused.
      */
     public List<String> configure(X4Settings wanted) {
         Console.log("J1 configuring the X4");
         X4Settings now = settings;
-        boolean readSinceWrite = false;
+        boolean fresh = false;
+        boolean wrote = false;
+        List<String> refused;
 
-        for (int pass = 1; pass <= CONFIGURE_PASSES; pass++) {
-            if (now != null) {
+        for (int pass = 1; ; pass++) {
+            if (now == null || !now.isComplete()) {
+                if (!fresh) {
+                    now = readSettings();
+                    fresh = true;
+                }
                 if (!now.isComplete()) {
                     // Can't tell what it holds; don't write blind.
+                    refused = X4SettingsWriter.differences(wanted, now);
                     break;
-                }
-                List<String> lacking = X4SettingsWriter.differences(wanted, now);
-                if (lacking.isEmpty() && readSinceWrite) {
-                    break;
-                }
-                if (!lacking.isEmpty()) {
-                    Console.log("J1 sending (pass " + pass + "): "
-                            + String.join(", ", lacking));
-                    X4SettingsWriter.write(plugin, wanted, lacking);
                 }
             }
-            // Always at least one read: the device may have been changed
-            // since the settings were last read.
+            refused = wrote ? X4SettingsWriter.unconfirmed(wanted, now)
+                    : X4SettingsWriter.differences(wanted, now);
+            if (refused.isEmpty() && !fresh) {
+                // The device may have been changed since it was last read.
+                now = readSettings();
+                fresh = true;
+                continue;
+            }
+            if (refused.isEmpty() || pass > CONFIGURE_PASSES) {
+                break;
+            }
+            Console.log("J1 sending (pass " + pass + "): " + String.join(", ", refused));
+            X4SettingsWriter.write(plugin, wanted, refused);
+            wrote = true;
             now = readSettings();
-            readSinceWrite = true;
+            fresh = true;
         }
 
-        List<String> refused = X4SettingsWriter.differences(wanted, now);
         if (refused.isEmpty()) {
             Console.log("X4 configured");
         } else {
@@ -264,8 +274,6 @@ public class X4Connection implements AutoCloseable {
         }
         return refused;
     }
-
-    // ── The microSD card (SoW #35, #36) ─────────────────────────────────────
 
     /** What the X4 said to an erase. */
     public enum CardErase {
@@ -406,7 +414,7 @@ public class X4Connection implements AutoCloseable {
             Console.log("J1 closing " + serialPort.getPortName());
             // The plugin goes first, while the reader still runs, in case
             // it wants a last exchange with the device.
-            plugin.stopComm();
+            stopPlugin();
             release(serialPort);
             serialPort = null;
         }
@@ -426,10 +434,6 @@ public class X4Connection implements AutoCloseable {
     public void close() {
         disconnect();
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Internal helpers
-    // ────────────────────────────────────────────────────────────────────────
 
     private void startReader(SerialPort port, SerialPortTransport transport) {
         readerThread = new Thread(() -> readLoop(port, transport), "imet-j1-reader");
@@ -457,6 +461,31 @@ public class X4Connection implements AutoCloseable {
         }
     }
 
+    /** How long {@link #stopPlugin} lets the plugin finish what it is doing. */
+    private static final int STOP_COMM_WAIT_MS = 500;
+
+    /**
+     * Has the plugin stop using the port. A plugin in the middle of a
+     * call takes this only once the call returns, which can be half a
+     * minute for an erase; rather than wait that out, the call is cut
+     * short by ending its transport.
+     */
+    private void stopPlugin() {
+        Thread stopper = new Thread(plugin::stopComm, "imet-j1-stop");
+        stopper.setDaemon(true);
+        stopper.start();
+        try {
+            stopper.join(STOP_COMM_WAIT_MS);
+            if (stopper.isAlive() && transport != null) {
+                Console.log("J1 plugin is busy; cutting its call short");
+                transport.close();
+                stopper.join(STOP_COMM_WAIT_MS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** Stops the reader, ends the plugin's transport, and closes the port. */
     private void release(SerialPort port) {
         stopReader();
@@ -477,7 +506,7 @@ public class X4Connection implements AutoCloseable {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
                 if (available < 0) {
-                    // jSSC's way of saying the port has gone.
+                    // jSSC reports -1, rather than throwing, when the port has gone.
                     lost(transport, "the port no longer answers");
                     break;
                 }

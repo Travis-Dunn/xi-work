@@ -1,52 +1,94 @@
-# IMet XI
+# iMet-XI
 
-Java 17 multi-module Maven workspace. Open the root `pom.xml` in IntelliJ as a new project and select JDK 17.
+Desktop application for configuring InterMet's X-series devices and reading
+their data: the iMet-X4 hub and the iMet-XQ2. Java 17, Swing. Each device is
+driven through a plugin and described by a lexicon, both loaded at startup.
 
-## Modules
+Part number 600703. Governed by Statement of Work 205196.
 
-- `plugin-api`: the single source of plugin and transport contracts. No app or hardware dependencies.
-- `app`: Swing application, discovery, serial transport, and runtime plugin loading. Depends on the API, never on the X4 implementation.
-- `plugins/x4`: separate X4 plugin JAR and lexicon. Compiles against the API and jSSC supplied by the host at runtime.
-- `distribution`: stages the runnable app, external plugin, lexicon, launch scripts, ZIP, and optional Windows installer.
+## Layout
 
-The app's shaded JAR includes the API and runtime libraries. The plugin JAR contains only its implementation. The existing parent-first URLClassLoader resolves the shared API from the host. Maven modules do not introduce Java JPMS modules.
+| Path | What it is |
+|---|---|
+| `plugin-api` | The plugin and transport interfaces. No app or hardware dependencies. |
+| `app` | The application: screens, serial connections, plugin loading, the Graph tab. |
+| `plugins/x4` | The X4 plugin (`X4Plugin.jar`) and its lexicon. |
+| `plugins/xq2` | The XQ2 plugin (`XQ2Plugin.jar`) and its lexicon. |
+| `distribution` | Assembles the runnable folder, the zip and, on Windows, the installer. |
+| `tools` | Stand-ins for the devices and test harnesses that need no hardware. |
+| `docs` | Working notes: `HANDOFF.md`, the X4 data format, how a real XQ2 behaves. |
 
-## Build and run
+The app depends on the API, never on a plugin. A plugin jar holds only its
+implementation and takes the API and the serial library from the app.
+
+## Build
+
+Requires JDK 17 or later and Maven.
 
 ```sh
 mvn clean verify
+```
+
+This runs the unit tests, then produces:
+
+- `distribution/target/xi-work/`, the runnable folder
+- `distribution/target/xi-work-<version>.zip`, the same as a zip
+
+`verify` also checks the packaged folder: that the app and plugins are
+separate jars sharing one API, and that a plugin loads and completes a
+handshake over a simulated port. It opens no hardware and no window.
+
+The version is the `<version>` in the six POMs. The build writes it into the
+window title and the part number shown in the menu.
+
+## Run
+
+```sh
 ./distribution/target/xi-work/run.sh
 ```
 
-Windows: run `distribution\target\xi-work\run.bat`.
+On Windows, `distribution\target\xi-work\run.bat`.
 
-The portable ZIP is `distribution/target/xi-work-0.3.1.zip`; it requires Java 17 or later. App and plugin remain separate JARs in the ZIP, and so does the chart library the Graph tab uses (`lib/jfreechart-*.jar`, LGPL; see `lib/README.txt`). Generated JARs are not checked into Git.
+The folder must stay together: `xi-app.jar`, `plugins/`, `lexicons/` and
+`lib/`. Log files and downloads default to a `Data` folder beside them.
+On Linux, serial ports need membership of the `dialout` group.
 
-In IntelliJ, first run the root Maven `package` lifecycle, then use the shared **IMet XI** run configuration. It runs app classes with the staged distribution as its working directory. After changing plugin code or lexicons, run root `mvn package` again to refresh the external plugin/resources before launching. Neither IDE module dependencies nor the application classpath include `x4-plugin`.
+`lib/` holds JFreeChart, which draws the Graph tab. It is LGPL and kept as
+a separate jar; see `lib/README.txt`.
 
-To build only one component and its prerequisites:
+### From IntelliJ
 
-```sh
-mvn -pl app -am package
-mvn -pl plugins/x4 -am package
-```
-
-These commands do not refresh the assembled distribution; use the root build for that.
+Open the root `pom.xml` as a project with JDK 17. Run the root Maven
+`package` once, then use the shared **IMet XI** run configuration, which
+runs the app from the assembled folder. After changing a plugin or a
+lexicon, run `mvn package` again: the IDE does not refresh the copies in
+that folder.
 
 ## Windows installer
 
-On Windows with JDK 17+, Maven, and the existing jpackage/WiX toolchain installed:
+On Windows with the JDK's `jpackage` and the WiX toolset installed:
 
 ```bat
 build-installer.bat
 ```
 
-Equivalent: `mvn clean package -Pinstaller`. Output is under `distribution/target/installer`. The installer profile belongs exclusively to the distribution module. Installer JVM properties point both existing resource lookup mechanisms at the packaged plugins and lexicons.
+The MSI is written to `distribution/target/installer`. This profile has not
+been exercised since the XQ2 and the Graph tab were added; see the Deferred
+section of `docs/HANDOFF.md`.
 
-## Structural migration
+## Testing without hardware
 
-Application and plugin behavior is retained, including temporary X4-specific application logic and the plugin's existing serial access. The interface package and implementation class name stay unchanged for the existing loader. The X4 lexicon still names `X4Plugin.jar`.
+`tools/fake_x4.py` and `tools/fake_xq2.py` stand in for the devices on
+pseudo-terminals (Linux). The scripts in `tools/harness/` run the real
+application against them under Xvfb and print what each screen shows:
 
-The old repositories are migration inputs, not build dependencies. API changes now compile against both consumers in the same reactor. Independently distributed older plugin binaries still require API compatibility.
+```sh
+mvn clean package
+tools/harness/run.sh normal      # an X4: connect, Configuration, Data
+tools/harness/xq2.sh             # an XQ2
+tools/harness/two.sh             # two X4s in two tabs
+tools/harness/graph.sh           # the Graph tab
+```
 
-`mvn verify` also checks the packaged app/plugin boundary and a simulated transport handshake. It does not open hardware ports or a GUI. Windows MSI creation must be validated on Windows.
+Each script's header lists its options. `tools/Capture*.java` are the
+programs that recorded how the real devices behave.

@@ -1,6 +1,6 @@
 {
 	"lexiconSpecificationVersion": "0.2.0",
-	"lexiconVersion": "0.3.0",
+	"lexiconVersion": "0.4.0",
 	"deviceName": "iMet-XQ2",
 	"deviceID": 1,
 	"pluginFileName": "XQ2Plugin.jar",
@@ -180,17 +180,19 @@
 		{
 			"messageName": "saveConfiguration",
 			"messageType": {
-				"messageType_q": false,
+				"messageType_q": true,
 				"messageType_c": true,
 				"messageType_p": false
 			},
 			"messageDescription": "Save the device's configuration so that it survives a restart",
 			"messageTokens": {
+				"return_q": "int",
+				"return_q_len": 1,
 				"argument_c": "int",
 				"argument_c_len": 0
 			},
 			"messagePanelClass": "...",
-			"implementationNote": "/SAV command. No argument required."
+			"implementationNote": "/SAV command. No argument required. Both forms send the save and wait for the device's answer. The query also reports that answer: 1=saved, 0=refused or no answer."
 		},
 		{
 			"messageName": "restartDevice",

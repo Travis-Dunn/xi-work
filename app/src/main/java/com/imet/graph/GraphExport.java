@@ -37,7 +37,8 @@ public final class GraphExport {
             throw new IOException("No JPEG writer is available.");
         }
         ImageWriter writer = writers.next();
-        try (ImageOutputStream out = ImageIO.createImageOutputStream(Files.newOutputStream(file))) {
+        try (java.io.OutputStream stream = Files.newOutputStream(file);
+             ImageOutputStream out = ImageIO.createImageOutputStream(stream)) {
             ImageWriteParam param = writer.getDefaultWriteParam();
             param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
             param.setCompressionQuality(JPEG_QUALITY);

@@ -61,8 +61,6 @@ public final class CardDownload implements Closeable {
     private long lastActivityMs;
     private boolean closed;
 
-    /* The flow, second by second, to tell the card's data from a trickle
-       of data lines. */
     private long secondStartMs;
     private long bytesThisSecond;
     private long mostInASecond;
@@ -97,14 +95,16 @@ public final class CardDownload implements Closeable {
         return expected;
     }
 
-    /** How many bytes have been saved. */
+    /** How many bytes have arrived; all were saved unless the file was closed first. */
     public synchronized long received() {
         return received;
     }
 
     /**
-     * Saves bytes received on J1. Bytes arriving after the download has
-     * ended or been closed are ignored: they are data lines again.
+     * Saves bytes received on J1. Once the file is closed they are only
+     * counted, so that {@link #state} still tells when the X4 has
+     * finished sending. Bytes arriving after that are ignored: they are
+     * data lines again.
      *
      * @throws IOException if the file can't be written
      */
@@ -113,10 +113,12 @@ public final class CardDownload implements Closeable {
     }
 
     synchronized void receive(byte[] data, long nowMs) throws IOException {
-        if (closed || state(nowMs) != State.RECEIVING) {
+        if (state(nowMs) != State.RECEIVING) {
             return;
         }
-        out.write(data);
+        if (!closed) {
+            out.write(data);
+        }
         received += data.length;
         bytesThisSecond += data.length;
         lastActivityMs = nowMs;
@@ -151,7 +153,11 @@ public final class CardDownload implements Closeable {
         return stalled ? State.STOPPED_EARLY : State.RECEIVING;
     }
 
-    /** Closes the file. Safe to call more than once. */
+    /**
+     * Closes the file. The X4 can't be told to stop, so keep passing
+     * {@link #receive} what arrives until {@link #state} says it has.
+     * Safe to call more than once.
+     */
     @Override
     public synchronized void close() throws IOException {
         if (!closed) {

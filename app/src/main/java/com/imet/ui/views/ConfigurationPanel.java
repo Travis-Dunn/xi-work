@@ -4,6 +4,9 @@ import com.imet.device.ThermistorCalibration;
 import com.imet.device.X4Connection;
 import com.imet.device.X4Settings;
 import com.imet.device.X4SettingsFile;
+import com.imet.AppSettings;
+import com.imet.error.ErrorHandler;
+import com.imet.ui.NumberInput;
 
 import javax.swing.*;
 import java.awt.*;
@@ -79,9 +82,6 @@ public class ConfigurationPanel extends JPanel {
      */
     private record SensorFields(JTextField atSerial, JTextField[] tcal, JTextField i2c) { }
 
-    // ── Board-row interactive fields ─────────────────────────────────────────
-    // Instance scope so applySettings() can write to them.
-
     /** X4 Serial Number — free-text, up to 12 alphanumeric characters. */
     private JTextField srnField;
 
@@ -119,9 +119,7 @@ public class ConfigurationPanel extends JPanel {
     /** Where a port row shows the fields of the sensor selected. */
     private final Map<Integer, JPanel> sensorAreas = new LinkedHashMap<>();
 
-    // ── Action buttons ───────────────────────────────────────────────────────
-
-    // (No Fetch button — the settings are read when J1 connects.)
+    // No Fetch button (#23).
 
     /** Writes the screen to the X4 (#26); enabled only while connected. */
     private JButton configureButton;
@@ -150,23 +148,16 @@ public class ConfigurationPanel extends JPanel {
     /** True while the Data screen is erasing or downloading the card. */
     private boolean cardBusy;
 
-    // ── Status label ─────────────────────────────────────────────────────────
-
     /**
      * Unobtrusive label shown to the right of the "Configuration" heading.
      * Displays "Synced" once the device's settings are shown, names any
-     * that could not be read, or is blank when no connection is active.
+     * that could not be read, and carries this screen's progress and error
+     * messages; blank when no connection is active.
      */
     private JLabel statusLabel;
 
-    // ── Connection ───────────────────────────────────────────────────────────
-
     /** Active J1 connection, supplied by the parent when J1 connects or drops. */
     private X4Connection connection;
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Construction
-    // ────────────────────────────────────────────────────────────────────────
 
     public ConfigurationPanel() {
         setLayout(new BorderLayout());
@@ -180,7 +171,6 @@ public class ConfigurationPanel extends JPanel {
                 BorderFactory.createEmptyBorder(16, 20, 16, 20)
         ));
 
-        // ── Heading row: bold title + unobtrusive status label ──
         JPanel headingRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         headingRow.setBackground(CARD_BG);
 
@@ -210,13 +200,10 @@ public class ConfigurationPanel extends JPanel {
 
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Connection management
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Called by the parent panel when the J1 connection is established or
-     * dropped.  On connect, the fields are filled from the settings that
+     * dropped.  On connect, every field is emptied, so nothing of the
+     * previous X4's remains, and then filled from the settings that
      * were read from the device at that moment (SoW #14).  They are not
      * read again while connected, so switching to this screen never
      * overwrites what the user has entered.
@@ -228,11 +215,14 @@ public class ConfigurationPanel extends JPanel {
         this.connection = conn;
         // A write still running belongs to the old connection.
         setWriting(false);
+        if (conn != null) {
+            // Nothing of the last X4's stays to be written to this one.
+            clearForm();
+        }
         X4Settings settings = (conn != null) ? conn.getSettings() : null;
         if (settings != null) {
             applySettings(settings);
         } else {
-            // Connection dropped — clear the status so stale "Synced" isn't shown.
             statusLabel.setText("");
         }
     }
@@ -265,6 +255,14 @@ public class ConfigurationPanel extends JPanel {
         updateWriteButtons();
     }
 
+    /**
+     * @return what is being done to the X4 here that should not be cut
+     *         short, as a sentence; {@code null} if nothing is
+     */
+    public String activity() {
+        return writing ? "Settings are being written to the X4." : null;
+    }
+
     private void setWriting(boolean writing) {
         boolean changed = this.writing != writing;
         this.writing = writing;
@@ -285,9 +283,23 @@ public class ConfigurationPanel extends JPanel {
         restoreButton.setToolTipText(why);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Settings from the device
-    // ────────────────────────────────────────────────────────────────────────
+    /** Empties every field, including those of sensors not selected. */
+    private void clearForm() {
+        srnField.setText("");
+        dpfSpinner.setValue(0.0);
+        cpbSpinner.setValue(0.0);
+        for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
+            SensorFields fields = sensorFields.get(port);
+            fields.atSerial().setText("");
+            for (JTextField tcal : fields.tcal()) {
+                tcal.setText("");
+            }
+            fields.i2c().setText("");
+            portCombos.get(port).setSelectedItem(NO_SENSOR);
+            portCombos.get(port).removeItem(OTHER);
+        }
+        clearErrorMarks();
+    }
 
     /**
      * Shows the settings that were read from the X4 when J1 connected
@@ -295,37 +307,30 @@ public class ConfigurationPanel extends JPanel {
      * value, and the status label says so.
      */
     private void applySettings(X4Settings settings) {
-
-        // Serial number (alphanumeric, ≤12 chars)
         if (settings.serialNumber() != null) {
             srnField.setText(settings.serialNumber());
         }
 
-        // Data publishing frequency (float, Hz)
         String dpf = settings.dataPublishingFrequency();
         if (dpf != null) {
             try { dpfSpinner.setValue(Double.parseDouble(dpf)); }
             catch (NumberFormatException ignored) {}
         }
 
-        // Pressure bias (float)
         String cpb = settings.pressureBias();
         if (cpb != null) {
             try { cpbSpinner.setValue(Double.parseDouble(cpb)); }
             catch (NumberFormatException ignored) {}
         }
 
-        // J3 baud rate
         if (settings.j3BaudRate() != null) {
             j3BaudCombo.setSelectedItem(settings.j3BaudRate());
         }
 
-        // Data publishing toggle
         if (settings.dataPublishing() != null) {
             dataToggle.setSelected(settings.dataPublishing());
         }
 
-        // Port sensors and their fields (§4.3)
         for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
             X4Settings.Port setting = settings.port(port);
             if (setting != null) {
@@ -399,10 +404,6 @@ public class ConfigurationPanel extends JPanel {
         return false;
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Configure X4 (#26)
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Writes the settings on screen to the X4, then reads the X4's
      * settings back.  The X4 doesn't acknowledge a setting, so the
@@ -463,13 +464,17 @@ public class ConfigurationPanel extends JPanel {
                 try {
                     refused = get();
                 } catch (Exception e) {
-                    showError("Writing to the X4 failed: " + e);
+                    showError("Writing to the X4 failed: " + ErrorHandler.reason(e));
                     return;
                 }
 
                 X4Settings now = conn.getSettings();
+                String retry = restoring ? "Restore Data Defaults" : "Configure X4";
                 if (refused.isEmpty()) {
                     applySettings(now);
+                } else if (now != null && !now.isComplete()) {
+                    showError("Could not read: " + String.join(", ", now.missing())
+                            + ". Nothing was sent. Click " + retry + " to retry.");
                 } else if (restoring) {
                     // Nothing the user entered is being sent, so show what
                     // the X4 holds now.
@@ -490,10 +495,6 @@ public class ConfigurationPanel extends JPanel {
             }
         }.execute();
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Restore Data Defaults (#22)
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Asks first, then writes the data defaults to the X4.  Unlike the
@@ -533,10 +534,6 @@ public class ConfigurationPanel extends JPanel {
                 X4Settings.dataDefaults(held.serialNumber(), held.pressureBias()),
                 "Restoring data defaults\u2026", true);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Load from File, Save to File (#24, #25)
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Saves the settings on screen to a text file (#25).  This is the
@@ -626,7 +623,8 @@ public class ConfigurationPanel extends JPanel {
             statusLabel.setText("Loaded " + name + ". Its "
                     + String.join(" and ", replaced)
                     + (replaced.size() == 1 ? " differs" : " differ")
-                    + " from the connected X4's; Configure X4 will overwrite it.");
+                    + " from the connected X4's. Configure X4 will overwrite "
+                    + (replaced.size() == 1 ? "it." : "them."));
             statusLabel.setForeground(WARNING_ORANGE);
         }
     }
@@ -640,7 +638,8 @@ public class ConfigurationPanel extends JPanel {
      */
     private void onLoadCalibration(int port) {
         if (calibrationChooser == null) {
-            calibrationChooser = new JFileChooser();
+            calibrationChooser = new JFileChooser(
+                    AppSettings.folder(AppSettings.FOLDER_CALIBRATION, null));
             calibrationChooser.setDialogTitle("Load Calibration File");
             calibrationChooser.setFileFilter(
                     new javax.swing.filechooser.FileNameExtensionFilter(
@@ -649,6 +648,8 @@ public class ConfigurationPanel extends JPanel {
         if (calibrationChooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        AppSettings.rememberFolder(AppSettings.FOLDER_CALIBRATION,
+                calibrationChooser.getCurrentDirectory());
         Path file = calibrationChooser.getSelectedFile().toPath();
         String name = file.getFileName().toString();
 
@@ -684,14 +685,19 @@ public class ConfigurationPanel extends JPanel {
      */
     private Path chooseFile(boolean saving, String suggestedName) {
         if (fileChooser == null) {
-            fileChooser = new JFileChooser();
+            fileChooser = new JFileChooser(
+                    AppSettings.folder(AppSettings.FOLDER_CONFIGURATION, null));
             fileChooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
                     "Text files (*.txt)", "txt"));
         }
         if (!saving) {
             fileChooser.setDialogTitle("Load from File");
-            return fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION
-                    ? fileChooser.getSelectedFile().toPath() : null;
+            if (fileChooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+                return null;
+            }
+            AppSettings.rememberFolder(AppSettings.FOLDER_CONFIGURATION,
+                    fileChooser.getCurrentDirectory());
+            return fileChooser.getSelectedFile().toPath();
         }
 
         fileChooser.setDialogTitle("Save to File");
@@ -701,6 +707,8 @@ public class ConfigurationPanel extends JPanel {
             if (fileChooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
                 return null;
             }
+            AppSettings.rememberFolder(AppSettings.FOLDER_CONFIGURATION,
+                    fileChooser.getCurrentDirectory());
             Path file = fileChooser.getSelectedFile().toPath();
             if (!file.getFileName().toString().contains(".")) {
                 file = file.resolveSibling(file.getFileName() + ".txt");
@@ -741,15 +749,15 @@ public class ConfigurationPanel extends JPanel {
      *         not empty
      */
     private X4Settings readForm(List<String> errors) {
-        // Serial number: alphanumeric, 12 characters at most (§3.3.15)
+        // Format per manual §3.3.15.
         String srn = srnField.getText().trim();
         if (!srn.matches("[A-Za-z0-9]{1,12}")) {
             markError(srnField, errors,
                     "X4 Serial Number must be 1 to 12 letters and digits.");
         }
 
-        String dpf = spinnerNumber(dpfSpinner, "Data Publishing Freq.", errors);
-        String cpb = spinnerNumber(cpbSpinner, "Pressure Bias", errors);
+        String dpf = spinnerNumber(dpfSpinner, DPF_RULE, errors);
+        String cpb = spinnerNumber(cpbSpinner, CPB_RULE, errors);
         String cj3 = (String) j3BaudCombo.getSelectedItem();
 
         Map<Integer, X4Settings.Port> ports = new LinkedHashMap<>();
@@ -761,7 +769,7 @@ public class ConfigurationPanel extends JPanel {
                 ports.put(port, new X4Settings.Port(X4Settings.SENSOR_NONE, ""));
 
             } else if (TEMPERATURE.equals(sensor)) {
-                // Serial number: unsigned integer (§4.3.2)
+                // Unsigned integer (§4.3.2).
                 String serial = fields.atSerial().getText().trim();
                 if (!serial.matches("\\d{1,10}")) {
                     markError(fields.atSerial(), errors,
@@ -799,11 +807,11 @@ public class ConfigurationPanel extends JPanel {
      * Returns a spinner's value as the X4 takes it: plain decimal, seven
      * significant digits at most (§3.3.6, §3.3.8).
      */
-    private String spinnerNumber(JSpinner spinner, String name, List<String> errors) {
+    private String spinnerNumber(JSpinner spinner, String rule, List<String> errors) {
         try {
             spinner.commitEdit(); // pick up a value typed but not yet entered
         } catch (java.text.ParseException e) {
-            markError(spinner, errors, name + " must be a number in range.");
+            markError(spinner, errors, rule);
             return "";
         }
         double value = ((Number) spinner.getValue()).doubleValue();
@@ -812,19 +820,15 @@ public class ConfigurationPanel extends JPanel {
     }
 
     private static boolean isNumber(String text) {
-        if (text.isEmpty()) {
-            return false;
-        }
         try {
-            return Double.isFinite(Double.parseDouble(text));
+            new BigDecimal(text);
+            return true;
         } catch (NumberFormatException e) {
             return false;
         }
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Errors (#6): red text by the heading, red outline on the field
-    // ────────────────────────────────────────────────────────────────────────
+    // Errors (#6): red text by the heading, red outline on the field.
 
     /** Fields currently outlined in red. */
     private final List<JComponent> errorMarks = new ArrayList<>();
@@ -848,10 +852,6 @@ public class ConfigurationPanel extends JPanel {
         statusLabel.setForeground(ERROR_RED);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Product image
-    // ────────────────────────────────────────────────────────────────────────
-
     private JPanel createImagePanel() {
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBackground(CARD_BG);
@@ -873,10 +873,6 @@ public class ConfigurationPanel extends JPanel {
         return panel;
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Settings area (board row + port rows)
-    // ────────────────────────────────────────────────────────────────────────
-
     private JPanel createSettingsPanel() {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
@@ -885,8 +881,7 @@ public class ConfigurationPanel extends JPanel {
         panel.add(createBoardRow());
         panel.add(Box.createVerticalStrut(16));
 
-        // Port rows J9 down to J4 (top to bottom matches the physical connector order).
-        // Each row leaves room above its dropdown for the sensor fields' labels.
+        // J9 down to J4: the physical connector order.
         for (int port = 9; port >= 4; port--) {
             panel.add(createPortRow("J" + port, port));
         }
@@ -896,7 +891,7 @@ public class ConfigurationPanel extends JPanel {
 
     /**
      * Top row: Board | X4 Serial Number | Data Publishing Freq. |
-     *          Pressure Bias | J3 Baud Rate | Data toggle | ⓘ
+     *          Pressure Bias | J3 Baud Rate | Data toggle
      */
     private JPanel createBoardRow() {
         JPanel row = new JPanel(new GridBagLayout());
@@ -909,7 +904,6 @@ public class ConfigurationPanel extends JPanel {
         gbc.fill   = GridBagConstraints.NONE;
         gbc.gridy  = 0;
 
-        // "Board" label spanning two rows so it aligns with the field labels.
         gbc.gridx      = 0;
         gbc.gridheight = 2;
         gbc.anchor     = GridBagConstraints.NORTHWEST;
@@ -919,32 +913,27 @@ public class ConfigurationPanel extends JPanel {
         gbc.gridheight = 1;
         gbc.anchor     = GridBagConstraints.WEST;
 
-        // X4 Serial Number
         srnField = new JTextField(10);
         gbc.gridx = 1;
         row.add(createFieldColumn("X4 Serial Number", srnField), gbc);
 
-        // Data Publishing Freq. — double model, 0.0 to just under 10 Hz. The
-        // manual (§3.3.6) says "between 0 and 10", and a real X4 refuses 10
-        // itself with DPF=ERR (QA, 2026-12-02).
+        // The manual (§3.3.6) says "between 0 and 10", but a real X4 refuses
+        // 10 itself with DPF=ERR (QA, 2026-12-02).
         dpfSpinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, DPF_MAX, 0.5));
-        showAllDigits(dpfSpinner);
+        NumberInput.restrict(dpfSpinner, SPINNER_DECIMALS, DPF_RULE);
         gbc.gridx = 2;
         row.add(createFieldColumn("Data Publishing Freq.", dpfSpinner), gbc);
 
-        // Pressure Bias — double model, ±99999.99 (spec §3.3.8).
         cpbSpinner = new JSpinner(new SpinnerNumberModel(0.0, -99999.99, 99999.99, 0.01));
-        showAllDigits(cpbSpinner);
+        NumberInput.restrict(cpbSpinner, SPINNER_DECIMALS, CPB_RULE);
         gbc.gridx = 3;
         row.add(createFieldColumn("Pressure Bias", cpbSpinner), gbc);
 
-        // J3 Baud Rate
         j3BaudCombo = new JComboBox<>(new String[]{"9600", "19200", "38400", "57600", "115200"});
         j3BaudCombo.setSelectedItem("115200");
         gbc.gridx = 4;
         row.add(createFieldColumn("J3 Baud Rate", j3BaudCombo), gbc);
 
-        // Data toggle
         gbc.gridx = 5;
         JPanel dataCol = new JPanel();
         dataCol.setLayout(new BoxLayout(dataCol, BoxLayout.Y_AXIS));
@@ -959,15 +948,6 @@ public class ConfigurationPanel extends JPanel {
         dataToggle.setAlignmentX(Component.LEFT_ALIGNMENT);
         dataCol.add(dataToggle);
         row.add(dataCol, gbc);
-
-        // Info icon
-        gbc.gridx = 6;
-        JLabel infoIcon = new JLabel("\u24D8");
-        infoIcon.setFont(infoIcon.getFont().deriveFont(Font.BOLD, 18f));
-        infoIcon.setForeground(new Color(122, 162, 214));
-        infoIcon.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        infoIcon.setToolTipText("Board information");
-        row.add(infoIcon, gbc);
 
         return row;
     }
@@ -1026,7 +1006,6 @@ public class ConfigurationPanel extends JPanel {
             for (int i = 0; i < 4; i++) {
                 area.add(createFieldColumn("TCal" + (i + 1), fields.tcal()[i]));
             }
-            // Fills these five fields from the sensor's calibration file.
             JButton load = createStyledButton("Load from File");
             load.addActionListener(e -> onLoadCalibration(port));
             area.add(createFieldColumn(" ", load));
@@ -1052,10 +1031,6 @@ public class ConfigurationPanel extends JPanel {
         icon.setPreferredSize(new Dimension(icon.getPreferredSize().width, 28));
         return icon;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Toggle switch
-    // ────────────────────────────────────────────────────────────────────────
 
     private JToggleButton createToggleSwitch() {
         JToggleButton toggle = new JToggleButton() {
@@ -1087,37 +1062,30 @@ public class ConfigurationPanel extends JPanel {
         return toggle;
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Bottom button bar
-    // ────────────────────────────────────────────────────────────────────────
-
     private JPanel createButtonBar() {
         JPanel bar = new JPanel(new BorderLayout());
         bar.setBackground(CARD_BG);
         bar.setBorder(BorderFactory.createEmptyBorder(12, 0, 0, 0));
 
-        // Left: Restore Data Defaults, and what it does (#22)
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         left.setBackground(CARD_BG);
         restoreButton = createStyledButton("Restore Data Defaults");
-        restoreButton.setEnabled(false); // until J1 connects
+        restoreButton.setEnabled(false);
         restoreButton.addActionListener(e -> onRestoreDefaults());
         left.add(restoreButton);
         left.add(createInfoIcon(RESTORE_INFO));
         bar.add(left, BorderLayout.WEST);
 
-        // Right: Load from File | Save to File | Configure X4
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         right.setBackground(CARD_BG);
-        // These two work on the screen alone, connected or not.
-        JButton loadButton = createStyledButton("Load from File"); // #24
+        JButton loadButton = createStyledButton("Load from File");
         loadButton.addActionListener(e -> onLoad());
         right.add(loadButton);
-        JButton saveButton = createStyledButton("Save to File");   // #25
+        JButton saveButton = createStyledButton("Save to File");
         saveButton.addActionListener(e -> onSave());
         right.add(saveButton);
-        configureButton = createStyledButton("Configure X4");  // #26
-        configureButton.setEnabled(false); // until J1 connects
+        configureButton = createStyledButton("Configure X4");
+        configureButton.setEnabled(false);
         configureButton.addActionListener(e -> onConfigure());
         right.add(configureButton);
         bar.add(right, BorderLayout.EAST);
@@ -1126,18 +1094,16 @@ public class ConfigurationPanel extends JPanel {
     }
 
     /**
-     * Makes a spinner show up to seven decimals, with no thousands
-     * separator.  By default a spinner rounds what it shows to three
-     * decimals, and then takes that rounded text as its value, which would
-     * turn a pressure bias of 28.0389 into 28.039.
+     * Decimal places the spinners show and take.  By default a spinner
+     * rounds what it shows to three, and then takes that rounded text as
+     * its value, which would turn a pressure bias of 28.0389 into 28.039.
      */
-    private static void showAllDigits(JSpinner spinner) {
-        spinner.setEditor(new JSpinner.NumberEditor(spinner, "0.#######"));
-    }
+    private static final int SPINNER_DECIMALS = 7;
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Helpers
-    // ────────────────────────────────────────────────────────────────────────
+    private static final String DPF_RULE =
+            "Data Publishing Freq. must be a number from 0 to 9.99.";
+    private static final String CPB_RULE =
+            "Pressure Bias must be a number from -99999.99 to 99999.99.";
 
     private JPanel createFieldColumn(String labelText, JComponent field) {
         JPanel col = new JPanel();
@@ -1222,45 +1188,5 @@ public class ConfigurationPanel extends JPanel {
             case 4, 5 -> new String[]{NO_SENSOR, HUMIDITY};
             default   -> new String[]{NO_SENSOR};
         };
-    }
-
-    /**
-     * Non-modal error dialog styled consistently with the rest of the app.
-     */
-    private void showErrorDialog(String message) {
-        Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(owner, "Error");
-        dialog.setModal(false);
-        dialog.setResizable(false);
-
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
-        content.setBackground(CARD_BG);
-
-        JLabel heading = new JLabel("Error");
-        heading.setFont(heading.getFont().deriveFont(Font.BOLD, 15f));
-        heading.setForeground(ERROR_RED);
-        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(heading);
-        content.add(Box.createVerticalStrut(10));
-
-        JLabel body = new JLabel(
-                "<html><body style='width:300px;'>" + message + "</body></html>");
-        body.setFont(body.getFont().deriveFont(Font.PLAIN, 13f));
-        body.setAlignmentX(Component.LEFT_ALIGNMENT);
-        content.add(body);
-        content.add(Box.createVerticalStrut(14));
-
-        JButton ok = new JButton("OK");
-        ok.setAlignmentX(Component.LEFT_ALIGNMENT);
-        ok.addActionListener(e -> dialog.dispose());
-        content.add(ok);
-
-        dialog.setContentPane(content);
-        dialog.pack();
-        dialog.setLocationRelativeTo(owner);
-        dialog.setAlwaysOnTop(true);
-        dialog.setVisible(true);
     }
 }

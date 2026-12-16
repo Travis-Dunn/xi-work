@@ -12,8 +12,6 @@ public class Console {
         System.out.println(s);
     }
 
-    /* Diagnostic line with a timestamp and the calling thread, e.g.
-       14:02:07.315 [SwingWorker-pool-1-thread-1] J1 TX "/ACK?\r\n" */
     public static void log(String s) {
         System.out.println(LocalTime.now().format(TIME)
                 + " [" + Thread.currentThread().getName() + "] " + s);

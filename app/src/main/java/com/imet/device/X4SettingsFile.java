@@ -239,12 +239,10 @@ public final class X4SettingsFile {
     private static String number(String value, String where, String name)
             throws FormatException {
         try {
-            if (!value.isEmpty() && Double.isFinite(Double.parseDouble(value))) {
-                return value;
-            }
+            new java.math.BigDecimal(value);
+            return value;
         } catch (NumberFormatException e) {
-            // reported below
+            throw new FormatException(where + name + " must be a number.");
         }
-        throw new FormatException(where + name + " must be a number.");
     }
 }

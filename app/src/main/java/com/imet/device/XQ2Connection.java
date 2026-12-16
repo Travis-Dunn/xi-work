@@ -97,8 +97,8 @@ public class XQ2Connection implements AutoCloseable {
             throw new IOException("Connection interrupted.", e);
         }
 
-        // The reader starts before anything else reads: from here on it
-        // is the only reader, and the plugin gets its bytes from it.
+        // The reader starts before the plugin does anything: the plugin's
+        // transport gets its bytes only from the reader.
         SerialPortTransport opened = new SerialPortTransport(port, "XQ2");
         transport = opened;
         opened.setWriteFailureListener(why -> lost(opened, why));
@@ -228,11 +228,15 @@ public class XQ2Connection implements AutoCloseable {
      * that differ from what it holds, saves them (/SAV), and reads all the
      * settings back. Only what differs is sent, because writing a
      * coefficient back is not harmless: the device cuts it to seven
-     * digits each time. Don't call it on the EDT. Never throws.
+     * digits each time. Settings not fully read are read again first, and
+     * nothing is sent unless they all can be. Don't call it on the EDT.
+     * Never throws.
      *
      * @param wanted the settings to write; every value must be given
      * @return the settings the device does not now hold as asked, by
-     *         name; empty if it holds them all
+     *         name; empty if it holds them all. If {@link #getSettings}
+     *         is then incomplete, they could not be read rather than were
+     *         refused. See also {@link #isSaveOwed}.
      */
     public List<String> configure(XQ2Settings wanted) {
         Console.log("XQ2 configuring");
@@ -241,8 +245,16 @@ public class XQ2Connection implements AutoCloseable {
             now = readSettings();
         }
         List<String> lacking = wanted.differencesFrom(now);
+        if (!now.isComplete()) {
+            Console.log("XQ2 settings not fully read; nothing sent");
+            return lacking;
+        }
         if (lacking.isEmpty()) {
-            Console.log("XQ2 already holds these settings");
+            if (saveOwed) {
+                save();
+            } else {
+                Console.log("XQ2 already holds these settings");
+            }
             return lacking;
         }
         Console.log("XQ2 sending: " + String.join(", ", lacking));
@@ -263,13 +275,41 @@ public class XQ2Connection implements AutoCloseable {
                 command("steinhartCoefficient" + i + "=" + wanted.coefficients().get(i));
             }
         }
-        // Without this the device forgets them at its next restart.
-        command("saveConfiguration");
+        save();
 
-        List<String> refused = wanted.differencesFrom(readSettings());
+        List<String> refused = wanted.unconfirmedBy(readSettings());
         Console.log(refused.isEmpty() ? "XQ2 configured"
                 : "XQ2 does not hold: " + String.join(", ", refused));
         return refused;
+    }
+
+    /** How many times {@link #save} sends /SAV. */
+    private static final int SAVE_ATTEMPTS = 2;
+
+    /** True while settings sent to the device have not been saved by it. */
+    private volatile boolean saveOwed;
+
+    /**
+     * Has the device save its settings, without which it forgets them at
+     * its next restart.
+     */
+    private void save() {
+        saveOwed = true;
+        for (int attempt = 1; attempt <= SAVE_ATTEMPTS && saveOwed; attempt++) {
+            saveOwed = !"1".equals(ask("saveConfiguration"));
+        }
+        if (saveOwed) {
+            Console.log("XQ2 did not confirm the save");
+        }
+    }
+
+    /**
+     * Whether the device holds settings from {@link #configure} that it
+     * did not confirm saving, and so would lose at a restart. The next
+     * {@link #configure} sends the save again.
+     */
+    public boolean isSaveOwed() {
+        return saveOwed;
     }
 
     /** Starts (/STA) or stops (/STP) the data stream (SoW #45). Not on the EDT. */
@@ -284,6 +324,7 @@ public class XQ2Connection implements AutoCloseable {
      */
     public XQ2Settings restart() {
         Console.log("XQ2 restarting");
+        saveOwed = false; // what wasn't saved is gone
         command("restartDevice");
         try {
             // Data lines started again 3.6 s after /RST on a real XQ2.
@@ -315,7 +356,6 @@ public class XQ2Connection implements AutoCloseable {
     public void eraseMemory() {
         Console.log("XQ2 erasing the memory");
         command("eraseMemory");
-        Console.log("XQ2 erase finished");
     }
 
     private void command(String command) {
@@ -345,7 +385,7 @@ public class XQ2Connection implements AutoCloseable {
         settings = null;
         if (serialPort != null) {
             Console.log("XQ2 closing " + serialPort.getPortName());
-            plugin.stopComm();
+            stopPlugin();
             release(serialPort);
             serialPort = null;
         }
@@ -366,7 +406,30 @@ public class XQ2Connection implements AutoCloseable {
         disconnect();
     }
 
-    // ── Internal helpers ────────────────────────────────────────────────────
+    /** How long {@link #stopPlugin} lets the plugin finish what it is doing. */
+    private static final int STOP_COMM_WAIT_MS = 500;
+
+    /**
+     * Has the plugin stop using the port. A plugin in the middle of a
+     * call takes this only once the call returns, which can be two
+     * minutes for an erase; rather than wait that out, the call is cut
+     * short by ending its transport.
+     */
+    private void stopPlugin() {
+        Thread stopper = new Thread(plugin::stopComm, "imet-xq2-stop");
+        stopper.setDaemon(true);
+        stopper.start();
+        try {
+            stopper.join(STOP_COMM_WAIT_MS);
+            if (stopper.isAlive() && transport != null) {
+                Console.log("XQ2 plugin is busy; cutting its call short");
+                transport.close();
+                stopper.join(STOP_COMM_WAIT_MS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /** Stops the reader, ends the plugin's transport, and closes the port. */
     private void release(SerialPort port) {
@@ -396,7 +459,7 @@ public class XQ2Connection implements AutoCloseable {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
                 if (available < 0) {
-                    // jSSC's way of saying the port has gone.
+                    // jSSC reports -1, rather than throwing, when the port has gone.
                     lost(transport, "the port no longer answers");
                     break;
                 }

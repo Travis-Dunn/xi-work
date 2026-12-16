@@ -18,7 +18,7 @@ public class ClosableTabHeader extends JPanel {
         titleLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
         add(titleLabel);
 
-        JButton closeButton = new JButton("\u00D7"); // multiplication sign as close icon
+        JButton closeButton = new JButton("\u00D7");
         closeButton.setFont(closeButton.getFont().deriveFont(Font.BOLD, 14f));
         closeButton.setMargin(new Insets(0, 2, 0, 2));
         closeButton.setContentAreaFilled(false);
@@ -29,12 +29,15 @@ public class ClosableTabHeader extends JPanel {
         closeButton.addActionListener(e -> {
             int index = tabbedPane.indexOfTabComponent(this);
             if (index >= 0) {
-                // Count real content tabs (all except the "+" tab).
+                // All except the "+" tab.
                 int contentTabCount = tabbedPane.getTabCount() - 1;
                 if (contentTabCount > 1) {
+                    if (tabbedPane.getComponentAt(index) instanceof TabContentPanel tab
+                            && !tab.confirmInterrupt("Close Tab")) {
+                        return;
+                    }
                     // Suppress the "+" tab ChangeListener while removing.
                     tabbedPane.putClientProperty("suppressNewTab", Boolean.TRUE);
-                    // Free the tab's ports before it goes.
                     if (tabbedPane.getComponentAt(index) instanceof TabContentPanel tab) {
                         tab.close();
                     }
@@ -42,6 +45,10 @@ public class ClosableTabHeader extends JPanel {
                         graph.close();
                     }
                     tabbedPane.removeTabAt(index);
+                    // Removing the last tab before "+" leaves "+" selected.
+                    if (tabbedPane.getSelectedIndex() == tabbedPane.getTabCount() - 1) {
+                        tabbedPane.setSelectedIndex(tabbedPane.getTabCount() - 2);
+                    }
                     tabbedPane.putClientProperty("suppressNewTab", Boolean.FALSE);
                 }
             }

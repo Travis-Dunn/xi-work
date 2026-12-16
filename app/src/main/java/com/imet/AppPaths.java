@@ -46,13 +46,11 @@ public final class AppPaths {
     }
 
     private static Path resolveHome() {
-        // 1. Explicit override.
         String override = System.getProperty("imet.home");
         if (override != null) {
             return Path.of(override);
         }
 
-        // 2. jpackage: app.dir → <install>/app (lexicons/ and plugins/ live here).
         String appDir = System.getProperty("app.dir");
         if (appDir != null) {
             Path path = Path.of(appDir);
@@ -61,7 +59,6 @@ public final class AppPaths {
             }
         }
 
-        // 3. Fallback to working directory.
         return Path.of(System.getProperty("user.dir"));
     }
 }

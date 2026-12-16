@@ -59,7 +59,6 @@ public final class DataLog implements Closeable {
         ensureOpen();
         int from = 0;
         if (!waitingMarks.isEmpty()) {
-            // Write up to the end of the line in progress, then the marks.
             for (int i = 0; i < data.length; i++) {
                 if (data[i] == '\n') {
                     out.write(data, 0, i + 1);

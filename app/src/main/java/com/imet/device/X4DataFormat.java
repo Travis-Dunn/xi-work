@@ -77,7 +77,7 @@ public final class X4DataFormat {
     }
 
     /**
-     * Works out the data line layout from the settings read at connect.
+     * Works out the data line layout from the settings read from the device.
      * Always returns a format; check {@link #problem()} to see whether it
      * can parse anything.
      */
@@ -113,7 +113,6 @@ public final class X4DataFormat {
         for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
             int columns = columnsOf(settings.port(port));
             if (columns < 0) {
-                // Everything from this port on can't be located.
                 return new X4DataFormat(null,
                         "J" + port + " is set to a sensor iMet-XI doesn't know, so J"
                                 + port + " and later ports can't be shown",
@@ -133,8 +132,8 @@ public final class X4DataFormat {
         switch (port.sensorId()) {
             case X4Settings.SENSOR_NONE:
                 return 0;
-            case X4Settings.SENSOR_TEMPERATURE: // serial number, temperature
-            case X4Settings.SENSOR_HUMIDITY:    // humidity, humidity temperature
+            case X4Settings.SENSOR_TEMPERATURE:
+            case X4Settings.SENSOR_HUMIDITY:
                 return 2;
             case X4Settings.SENSOR_SERIAL_FORWARD:
                 // Values are "<baud>,<columns>" (manual section 4.3.4).
