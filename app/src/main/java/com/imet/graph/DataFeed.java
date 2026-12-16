@@ -92,6 +92,16 @@ public final class DataFeed {
     }
 
     /**
+     * Says that the device has stopped sending for a while, so that a
+     * graph breaks its lines here and doesn't join the points either side.
+     */
+    public void gap() {
+        double[] none = new double[channels.size()];
+        java.util.Arrays.fill(none, Double.NaN);
+        publish(System.currentTimeMillis(), none);
+    }
+
+    /**
      * Reads a value as the device sent it. Text that isn't a number gives
      * NaN, and so does 9999, which the X4 sends in place of a value it
      * could not measure: a graph shows a gap there, not a spike.

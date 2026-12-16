@@ -394,7 +394,9 @@ final class GraphChart {
         }
         if (axis instanceof NumberAxis number) {
             // The last argument stops JFreeChart choosing a spacing of its own.
-            number.setTickUnit(new NumberTickUnit(step, NiceScale.format(step)), false, true);
+            double largest = Math.max(Math.abs(settings.min), Math.abs(settings.max));
+            number.setTickUnit(new NumberTickUnit(step, NiceScale.format(step, largest)),
+                    false, true);
         }
         axis.setInverted(settings.inverted);
         axis.setRange(settings.min, settings.max);
@@ -475,8 +477,9 @@ final class GraphChart {
             double lower = now.getLowerBound();
             double upper = now.getUpperBound();
             if (s.log) {
-                if (gesture == Gesture.BOX && lower > 0) {
-                    NiceScale.Scale scale = NiceScale.log(lower, upper);
+                if (lower > 0) {
+                    NiceScale.Scale scale = (gesture == Gesture.BOX)
+                            ? NiceScale.log(lower, upper) : NiceScale.snappedLog(lower, upper);
                     lower = scale.lower();
                     upper = scale.upper();
                 }
@@ -539,7 +542,8 @@ final class GraphChart {
     /** A value to two more digits than the axis's tick labels show. */
     private static String readout(double value, ValueAxis axis) {
         double span = axis.getRange().getLength();
-        return NiceScale.format(NiceScale.stepFor(0, span) / 100).format(value);
+        double largest = Math.max(Math.abs(axis.getLowerBound()), Math.abs(axis.getUpperBound()));
+        return NiceScale.format(NiceScale.stepFor(0, span) / 100, largest).format(value);
     }
 
     // ────────────────────────────────────────────────────────────────────────

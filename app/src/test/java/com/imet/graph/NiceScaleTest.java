@@ -77,4 +77,36 @@ class NiceScaleTest {
         assertEquals("0.002", NiceScale.logLabel(0.002));
         assertEquals("500", NiceScale.logLabel(500));
     }
+
+    /** A stationary GPS position: a large value moving in its seventh decimal. */
+    @Test
+    void labelsOnASmallRangeOfALargeValueStayApart() {
+        NiceScale.Scale scale = NiceScale.linear(42.0000010, 42.0000032);
+        java.text.NumberFormat format = NiceScale.format(scale.step(), scale.upper());
+        assertEquals("42.0000010", format.format(scale.lower()));
+        assertEquals("42.0000015", format.format(scale.lower() + scale.step()));
+    }
+
+    @Test
+    void veryLargeAndVerySmallValuesGetAnExponent() {
+        assertEquals("1.00000002E15", NiceScale.format(2e7, 1.0000001e15).format(1.00000002e15));
+        assertEquals("2.4E-7", NiceScale.format(1e-8, 3e-7).format(2.4e-7));
+    }
+
+    @Test
+    void logLabelsOnANarrowRangeAreWrittenInFull() {
+        double[] ticks = NiceScale.logTicks(10, 12);
+        assertArrayEquals(new double[] {10, 10.5, 11, 11.5, 12}, ticks, 0.0);
+        assertEquals("10.5", NiceScale.logLabel(ticks[1]));
+        assertEquals("11", NiceScale.logLabel(ticks[2]));
+        assertEquals("0.25", NiceScale.logLabel(0.25));
+        assertEquals("1E9", NiceScale.logLabel(1e9));
+    }
+
+    @Test
+    void draggedLogLimitsAreRoundedToTwoDigits() {
+        NiceScale.Scale scale = NiceScale.snappedLog(9.87, 12.3);
+        assertEquals(9.9, scale.lower(), 0.0);
+        assertEquals(12, scale.upper(), 0.0);
+    }
 }

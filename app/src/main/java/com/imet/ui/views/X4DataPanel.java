@@ -754,6 +754,13 @@ public class X4DataPanel extends JPanel {
     //  The microSD card (#35, #36)
     // ────────────────────────────────────────────────────────────────────────
 
+    /** Data lines are about to stop for a while: graphs break their lines here. */
+    private void breakGraphs() {
+        if (feed != null) {
+            feed.gap();
+        }
+    }
+
     /** How a download came to an end. */
     private enum DownloadEnd { COMPLETE, STOPPED_EARLY }
 
@@ -837,6 +844,7 @@ public class X4DataPanel extends JPanel {
 
         cardBusy = true;
         erasing = true;
+        breakGraphs();
         updateCardButtons();
         showLogStatus("Erasing the card\u2026", BUTTON_COLOR);
 
@@ -952,6 +960,7 @@ public class X4DataPanel extends JPanel {
             return;
         }
         Console.log("Getting " + size + " bytes from the card into " + file);
+        breakGraphs();
         cardProgress.setValue(0);
         cardProgress.setString("0%");
         cardProgress.setVisible(true);

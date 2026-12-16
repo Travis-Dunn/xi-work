@@ -727,6 +727,10 @@ public class GraphPanel extends JPanel {
     }
 
     private void saveData() {
+        if (series.isEmpty()) {
+            showStatus("No data to save.", STATUS_GREY);
+            return;
+        }
         Path file = chooseSaveFile("Save Data", "csv",
                 new FileNameExtensionFilter("CSV file (*.csv)", "csv"));
         if (file != null) {
@@ -736,6 +740,10 @@ public class GraphPanel extends JPanel {
 
     /** Saves every point the series hold, not only those on show, as CSV. */
     public void saveData(Path file) {
+        if (series.isEmpty()) {
+            showStatus("No data to save.", STATUS_GREY);
+            return;
+        }
         try {
             ZoneId zone = chart.utc ? ZoneOffset.UTC : ZoneId.systemDefault();
             int rows = GraphExport.writeCsv(series, zone, file);
@@ -775,7 +783,9 @@ public class GraphPanel extends JPanel {
                 return null;
             }
             Path file = chooser.getSelectedFile().toPath();
-            String chosen = ((FileNameExtensionFilter) chooser.getFileFilter()).getExtensions()[0];
+            // Typing a pattern such as *.png puts a filter of the chooser's own in place.
+            String chosen = (chooser.getFileFilter() instanceof FileNameExtensionFilter filter)
+                    ? filter.getExtensions()[0] : extension;
             String name = file.getFileName().toString();
             int dot = name.lastIndexOf('.');
             boolean known = false;
@@ -1151,11 +1161,18 @@ public class GraphPanel extends JPanel {
             }
         }
 
+        /** The limits as last put in the fields, to tell typing from focus passing through. */
+        private String shownMin = "";
+        private String shownMax = "";
+
         /** Takes limits the user typed, if they make an axis. */
         private void limitsEdited() {
-            String was = number(settings.min) + "/" + number(settings.max);
-            if ((minField.getText().trim() + "/" + maxField.getText().trim()).equals(was)) {
-                return; // focus passed through; nothing typed
+            if (minField.getText().trim().equals(shownMin)
+                    && maxField.getText().trim().equals(shownMax)) {
+                // Focus passed through; nothing typed. The limits may have
+                // moved with the data meanwhile.
+                show(settings);
+                return;
             }
             double min;
             double max;
@@ -1190,8 +1207,10 @@ public class GraphPanel extends JPanel {
             logBox.setSelected(s.log);
             invertBox.setSelected(s.inverted);
             if (!minField.isFocusOwner() && !maxField.isFocusOwner()) {
-                setText(minField, number(s.min));
-                setText(maxField, number(s.max));
+                shownMin = number(s.min);
+                shownMax = number(s.max);
+                setText(minField, shownMin);
+                setText(maxField, shownMax);
             }
         }
     }

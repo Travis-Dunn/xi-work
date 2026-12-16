@@ -557,6 +557,13 @@ public class XQ2DataPanel extends JPanel {
     //  Configure XQ2 (#44) and Restart XQ2 (#47)
     // ────────────────────────────────────────────────────────────────────────
 
+    /** Data lines are about to stop for a while: graphs break their lines here. */
+    private void breakGraphs() {
+        if (feed != null) {
+            feed.gap();
+        }
+    }
+
     /** Starts waiting afresh for a data line to say the stream is on. */
     private void watchStream() {
         lastDataNs = 0;
@@ -636,6 +643,9 @@ public class XQ2DataPanel extends JPanel {
                 }
                 if (sendStream) {
                     watchStream();
+                    if (!streamWanted) {
+                        breakGraphs();
+                    }
                 }
                 XQ2Settings held = conn.getSettings();
                 if (refused.isEmpty()) {
@@ -903,6 +913,7 @@ public class XQ2DataPanel extends JPanel {
         streamWasOn = !Boolean.FALSE.equals(streaming());
         downloadCancelled = false;
         activity = "Memory data is being saved, with the data stream stopped.";
+        breakGraphs();
         // At 144 packets a second; a full memory takes about eight minutes.
         long seconds = packets / 144 + 1;
         showStatus("Getting " + packets + " packets into " + file.getFileName()
@@ -1041,6 +1052,7 @@ public class XQ2DataPanel extends JPanel {
         }
         setBusy(true);
         activity = "The XQ2's memory is being erased.";
+        breakGraphs();
         showStatus("Erasing the memory (about a minute)\u2026", BUTTON_COLOR);
         new SwingWorker<XQ2Connection.Memory, Void>() {
             @Override
