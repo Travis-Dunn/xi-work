@@ -1,6 +1,7 @@
 package com.imet.ui.views;
 
 import com.imet.AppPaths;
+import com.imet.AppSettings;
 import com.imet.Console;
 import com.imet.error.ErrorHandler;
 import com.imet.device.ThermistorCalibration;
@@ -500,7 +501,8 @@ public class XQ2DataPanel extends JPanel {
      */
     private void onLoadCoefficients() {
         if (calibrationChooser == null) {
-            calibrationChooser = new JFileChooser();
+            calibrationChooser = new JFileChooser(
+                    AppSettings.folder(AppSettings.FOLDER_CALIBRATION, null));
             calibrationChooser.setDialogTitle("Load Coefficients From File");
             calibrationChooser.setFileFilter(
                     new javax.swing.filechooser.FileNameExtensionFilter(
@@ -509,6 +511,8 @@ public class XQ2DataPanel extends JPanel {
         if (calibrationChooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        AppSettings.rememberFolder(AppSettings.FOLDER_CALIBRATION,
+                calibrationChooser.getCurrentDirectory());
         Path file = calibrationChooser.getSelectedFile().toPath();
         String name = file.getFileName().toString();
 
@@ -848,7 +852,7 @@ public class XQ2DataPanel extends JPanel {
         } catch (IOException e) {
             Console.log("Could not create " + dir + ": " + e);
         }
-        JFileChooser chooser = new JFileChooser(Files.isDirectory(dir) ? dir.toFile() : null);
+        JFileChooser chooser = new JFileChooser(AppSettings.folder(AppSettings.FOLDER_DATA, dir));
         chooser.setDialogTitle("Get From Memory");
         chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
                 "CSV files (*.csv)", "csv"));
@@ -859,6 +863,7 @@ public class XQ2DataPanel extends JPanel {
             if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
                 return null;
             }
+            AppSettings.rememberFolder(AppSettings.FOLDER_DATA, chooser.getCurrentDirectory());
             Path file = chooser.getSelectedFile().toPath();
             if (!file.getFileName().toString().contains(".")) {
                 file = file.resolveSibling(file.getFileName() + ".csv");

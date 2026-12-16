@@ -1,6 +1,7 @@
 package com.imet.ui.views;
 
 import com.imet.AppPaths;
+import com.imet.AppSettings;
 import com.imet.Console;
 import com.imet.error.ErrorHandler;
 import com.imet.device.CardDownload;
@@ -67,7 +68,7 @@ public class X4DataPanel extends JPanel {
      */
     private static final String[][] BOARD_LABELS = {
             {"Serial Number",    ""},
-            {"Date",             "(YYYY-MM-DD)"},
+            {"Date",             "(MM/DD/YY)"},
             {"Time",             "(UTC HH:MM:SS)"},
             {"Run Time",         "(s)"},
             {"Battery Charge",   "(%)"},
@@ -459,7 +460,7 @@ public class X4DataPanel extends JPanel {
         }
     }
 
-    /** "(°C)" as "°C"; a format hint such as "(YYYY-MM-DD)" is not a unit, but no such column is offered. */
+    /** "(°C)" as "°C"; a format hint such as "(MM/DD/YY)" is not a unit, but no such column is offered. */
     private static String unit(String bracketed) {
         return bracketed.replace("(", "").replace(")", "").trim();
     }
@@ -587,6 +588,10 @@ public class X4DataPanel extends JPanel {
         statusLabel.setForeground(new Color(0x999999));
         headingRow.add(statusLabel);
 
+        logStatusLabel = new JLabel("");
+        logStatusLabel.setFont(logStatusLabel.getFont().deriveFont(Font.PLAIN, 12f));
+        headingRow.add(logStatusLabel);
+
         return headingRow;
     }
 
@@ -624,7 +629,7 @@ public class X4DataPanel extends JPanel {
             Console.log("Could not create " + dir + ": " + e);
         }
 
-        JFileChooser chooser = new JFileChooser(Files.isDirectory(dir) ? dir.toFile() : null);
+        JFileChooser chooser = new JFileChooser(AppSettings.folder(AppSettings.FOLDER_DATA, dir));
         chooser.setDialogTitle(title);
         chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
                 "Text files (*.txt)", "txt"));
@@ -635,6 +640,7 @@ public class X4DataPanel extends JPanel {
             if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
                 return null;
             }
+            AppSettings.rememberFolder(AppSettings.FOLDER_DATA, chooser.getCurrentDirectory());
             Path file = chooser.getSelectedFile().toPath();
             if (!file.getFileName().toString().contains(".")) {
                 file = file.resolveSibling(file.getFileName() + ".txt");
@@ -1296,11 +1302,6 @@ public class X4DataPanel extends JPanel {
         right.add(markField);
 
         bar.add(right, BorderLayout.EAST);
-
-        logStatusLabel = new JLabel("", SwingConstants.RIGHT);
-        logStatusLabel.setFont(logStatusLabel.getFont().deriveFont(Font.PLAIN, 12f));
-        logStatusLabel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 4));
-        bar.add(logStatusLabel, BorderLayout.CENTER);
         return bar;
     }
 

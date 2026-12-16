@@ -38,7 +38,7 @@ state) are omitted.
 | Index | Manual header           | Unit / format        | XS label (Figure 3-1)      |
 |------:|-------------------------|----------------------|----------------------------|
 |     0 | Serial Number           | text, exact          | Serial Number              |
-|     1 | Date                    | mm/dd/yy             | Date (YYYY-MM-DD)          |
+|     1 | Date                    | mm/dd/yy             | Date (YYYY-MM-DD); XI: (MM/DD/YY) |
 |     2 | UTC of Position Fix     | hh:mm:ss             | Time (UTC HH:MM:SS)        |
 |     3 | Uptime                  | s, 0.00              | Run Time (s)               |
 |     4 | Battery Charge          | %, integer           | Battery Charge (%)         |
@@ -150,8 +150,10 @@ Assumptions and limits:
 
 ## Open questions for the client
 
-1. **Date label.** XS says "Date (YYYY-MM-DD)"; the device sends
-   `mm/dd/yy` (`10/30/26`). Keep the XS label (#28) or correct it?
+1. ~~Date label.~~ Resolved 2026-12-16: XS says "Date (YYYY-MM-DD)" but
+   the device sends `mm/dd/yy` (`10/30/26`), so XI's label is
+   "Date (MM/DD/YY)". This departs from #28's "copy the labels from XS"
+   on purpose.
 2. ~~Ground speed label.~~ Resolved 2026-11-04: label it m/s, as the
    manual says.
 3. ~~Header lines (#32).~~ Resolved 2026-11-12: a real X4 sends no

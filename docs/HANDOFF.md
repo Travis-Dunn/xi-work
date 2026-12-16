@@ -356,6 +356,17 @@ was clear that plugins and lexicons have nothing to do with graphing.
   states the rule, and Configure refuses until it is corrected.
 - **The menu button** is one component (`ui/MenuButton`), on device tabs
   and Graph tabs alike.
+- **Remembered between runs** (`AppSettings`): the window's size and
+  whether it was maximized, and the folder last used by each kind of file
+  dialog (data, X4 configuration files, calibration files). Kept in
+  `settings.properties` in the application's folder when that is
+  writable, else in `%APPDATA%\iMet-XI` (or `~/.config/iMet-XI`). The
+  data dialogs still open in `<install dir>/Data` (#37) until the user
+  picks another folder.
+- **Status text is by the heading** on every screen; the X4 Data screen's
+  log and card status moved there from beside the buttons.
+- **The X4 Data screen's date label is "(MM/DD/YY)"**, what the device
+  sends, not XS's "(YYYY-MM-DD)" (my call, against #28's wording).
 - **Removed:** the stdin console test, unused dialogs, the empty
   `com.imet.temp` package. Comments were pruned to those that record
   something the code can't say.
@@ -530,7 +541,7 @@ I checked the layout against XS on Windows; it looks good.
    trailing bitmask, which the Data screen needs if a port masks columns.
    Lexicon decision pending.
 5. **Data parser (#28–#32).** Done 2026-11-12; rules and limits are in
-   `docs/x4-data-format.md`. Still open there: the date label, serial
+   `docs/x4-data-format.md`. Still open there: serial
    forward, reserved IDs, and port bitmasks (assumed 0, see item 4).
 6. **Connect error handling.** Done 2026-12-16: the J1, J3 and XQ2
    connect workers report a `LinkageError` (a stale plugin jar, jssc's

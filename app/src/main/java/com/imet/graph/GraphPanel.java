@@ -1,6 +1,7 @@
 package com.imet.graph;
 
 import com.imet.AppPaths;
+import com.imet.AppSettings;
 import com.imet.Console;
 
 import javax.swing.*;
@@ -740,7 +741,7 @@ public class GraphPanel extends JPanel {
         } catch (IOException e) {
             Console.log("Could not create " + dir + ": " + e);
         }
-        JFileChooser chooser = new JFileChooser(Files.isDirectory(dir) ? dir.toFile() : null);
+        JFileChooser chooser = new JFileChooser(AppSettings.folder(AppSettings.FOLDER_DATA, dir));
         chooser.setDialogTitle(title);
         chooser.setAcceptAllFileFilterUsed(false);
         for (FileNameExtensionFilter filter : filters) {
@@ -754,6 +755,7 @@ public class GraphPanel extends JPanel {
             if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
                 return null;
             }
+            AppSettings.rememberFolder(AppSettings.FOLDER_DATA, chooser.getCurrentDirectory());
             Path file = chooser.getSelectedFile().toPath();
             // Typing a pattern such as *.png puts a filter of the chooser's own in place.
             String chosen = (chooser.getFileFilter() instanceof FileNameExtensionFilter filter)

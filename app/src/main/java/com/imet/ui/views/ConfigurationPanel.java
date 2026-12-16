@@ -4,6 +4,7 @@ import com.imet.device.ThermistorCalibration;
 import com.imet.device.X4Connection;
 import com.imet.device.X4Settings;
 import com.imet.device.X4SettingsFile;
+import com.imet.AppSettings;
 import com.imet.error.ErrorHandler;
 import com.imet.ui.NumberInput;
 
@@ -637,7 +638,8 @@ public class ConfigurationPanel extends JPanel {
      */
     private void onLoadCalibration(int port) {
         if (calibrationChooser == null) {
-            calibrationChooser = new JFileChooser();
+            calibrationChooser = new JFileChooser(
+                    AppSettings.folder(AppSettings.FOLDER_CALIBRATION, null));
             calibrationChooser.setDialogTitle("Load Calibration File");
             calibrationChooser.setFileFilter(
                     new javax.swing.filechooser.FileNameExtensionFilter(
@@ -646,6 +648,8 @@ public class ConfigurationPanel extends JPanel {
         if (calibrationChooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
+        AppSettings.rememberFolder(AppSettings.FOLDER_CALIBRATION,
+                calibrationChooser.getCurrentDirectory());
         Path file = calibrationChooser.getSelectedFile().toPath();
         String name = file.getFileName().toString();
 
@@ -681,14 +685,19 @@ public class ConfigurationPanel extends JPanel {
      */
     private Path chooseFile(boolean saving, String suggestedName) {
         if (fileChooser == null) {
-            fileChooser = new JFileChooser();
+            fileChooser = new JFileChooser(
+                    AppSettings.folder(AppSettings.FOLDER_CONFIGURATION, null));
             fileChooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
                     "Text files (*.txt)", "txt"));
         }
         if (!saving) {
             fileChooser.setDialogTitle("Load from File");
-            return fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION
-                    ? fileChooser.getSelectedFile().toPath() : null;
+            if (fileChooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+                return null;
+            }
+            AppSettings.rememberFolder(AppSettings.FOLDER_CONFIGURATION,
+                    fileChooser.getCurrentDirectory());
+            return fileChooser.getSelectedFile().toPath();
         }
 
         fileChooser.setDialogTitle("Save to File");
@@ -698,6 +707,8 @@ public class ConfigurationPanel extends JPanel {
             if (fileChooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
                 return null;
             }
+            AppSettings.rememberFolder(AppSettings.FOLDER_CONFIGURATION,
+                    fileChooser.getCurrentDirectory());
             Path file = fileChooser.getSelectedFile().toPath();
             if (!file.getFileName().toString().contains(".")) {
                 file = file.resolveSibling(file.getFileName() + ".txt");

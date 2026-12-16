@@ -2,6 +2,7 @@ package com.imet.ui;
 
 import com.imet.AppInfo;
 import com.imet.AppPaths;
+import com.imet.AppSettings;
 import com.imet.discovery.ResourceScanner;
 import com.imet.discovery.ResourceScannerListener;
 import com.imet.error.ErrorHandler;
@@ -49,6 +50,9 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
     private final ResourceScanner resourceScanner;
 
+    /** The window's size when not maximized, to be remembered for the next run. */
+    private Dimension normalSize;
+
     public MainFrame() {
         super(AppInfo.WINDOW_TITLE);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
@@ -60,9 +64,22 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         });
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getMaximumWindowBounds();
-        setSize(Math.min(DEFAULT_WIDTH, screen.width), Math.min(DEFAULT_HEIGHT, screen.height));
         setMinimumSize(new Dimension(800, 500));
+        setSize(Math.min(AppSettings.getInt(AppSettings.WINDOW_WIDTH, DEFAULT_WIDTH), screen.width),
+                Math.min(AppSettings.getInt(AppSettings.WINDOW_HEIGHT, DEFAULT_HEIGHT), screen.height));
+        normalSize = getSize();
         setLocationRelativeTo(null);
+        if (AppSettings.getBoolean(AppSettings.WINDOW_MAXIMIZED)) {
+            setExtendedState(JFrame.MAXIMIZED_BOTH);
+        }
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                if ((getExtendedState() & JFrame.MAXIMIZED_BOTH) == 0) {
+                    normalSize = getSize();
+                }
+            }
+        });
 
         int loaded = Loader.LoadLexiconsAndPlugins();
         if (loaded != Loader.SUCCESS) {
@@ -137,7 +154,10 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                 AppInfo.CONTACT_WEBSITE));
         menu.add(createLinkItem("Email: " + AppInfo.CONTACT_EMAIL,
                 "mailto:" + AppInfo.CONTACT_EMAIL));
-        menu.add(createMenuItem("Phone: " + AppInfo.CONTACT_PHONE));
+        JLabel phone = new JLabel("Phone: " + AppInfo.CONTACT_PHONE);
+        phone.setFont(phone.getFont().deriveFont(Font.PLAIN, 12f));
+        phone.setBorder(createMenuItem("").getBorder());
+        menu.add(phone);
 
         menu.addSeparator();
 
@@ -233,6 +253,8 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                 tab.close();
             }
         }
+        AppSettings.rememberWindow(normalSize.width, normalSize.height,
+                (getExtendedState() & JFrame.MAXIMIZED_BOTH) != 0);
         dispose();
         System.exit(0);
     }
