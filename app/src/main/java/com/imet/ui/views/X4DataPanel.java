@@ -2,6 +2,7 @@ package com.imet.ui.views;
 
 import com.imet.AppPaths;
 import com.imet.Console;
+import com.imet.error.ErrorHandler;
 import com.imet.device.CardDownload;
 import com.imet.device.DataLog;
 import com.imet.device.J3Connection;
@@ -416,7 +417,7 @@ public class X4DataPanel extends JPanel {
             // terminal's history, but nothing new is parsed.
             format = null;
             updateFeed(null);
-            showStatus("Waiting for the X4's settings", STATUS_GREY);
+            showStatus("Not connected", STATUS_GREY);
             return;
         }
 
@@ -608,7 +609,7 @@ public class X4DataPanel extends JPanel {
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, 18f));
         headingRow.add(heading);
 
-        statusLabel = new JLabel("Waiting for the X4's settings");
+        statusLabel = new JLabel("Not connected");
         statusLabel.setFont(statusLabel.getFont().deriveFont(Font.PLAIN, 12f));
         statusLabel.setForeground(new Color(0x999999));
         headingRow.add(statusLabel);
@@ -866,21 +867,21 @@ public class X4DataPanel extends JPanel {
                 try {
                     result = get();
                 } catch (Exception e) {
-                    showLogStatus("Erasing the card failed: " + e, ERROR_RED);
+                    showLogStatus("Erasing the card failed: " + ErrorHandler.reason(e), ERROR_RED);
                     return;
                 }
                 String text = switch (result.erase()) {
-                    case ERASED -> "Card erased";
-                    case NO_CARD -> "Card not detected";
+                    case ERASED -> "Card erased.";
+                    case NO_CARD -> "Card not detected.";
                     case PUBLISHING_ON -> "Card not erased: data publishing could not"
-                            + " be turned off";
-                    case NO_REPLY -> "The X4 did not confirm the erase";
+                            + " be turned off.";
+                    case NO_REPLY -> "The X4 did not confirm the erase.";
                 };
                 if (result.publishingLeftOff()) {
                     // Configure X4 reads the X4 before it writes, so it
                     // finds publishing off and turns it on.
-                    showLogStatus(text + ". Data publishing may be off:"
-                            + " set Data on and click Configure X4", ERROR_RED);
+                    showLogStatus(text + " Data publishing may be off."
+                            + " Set Data on and click Configure X4.", ERROR_RED);
                 } else if (result.erase() == X4Connection.CardErase.ERASED) {
                     showLogStatus(text, STATUS_GREY);
                 } else {
@@ -931,11 +932,11 @@ public class X4DataPanel extends JPanel {
                     size = null;
                 }
                 if (size == null) {
-                    showLogStatus("The X4 did not report the card's data size", ERROR_RED);
+                    showLogStatus("The X4 did not report the card's data size.", ERROR_RED);
                 } else if (size < 0) {
-                    showLogStatus("Card not detected", ERROR_RED);
+                    showLogStatus("Card not detected.", ERROR_RED);
                 } else if (size == 0) {
-                    showLogStatus("The card is empty", STATUS_GREY);
+                    showLogStatus("The card is empty.", STATUS_GREY);
                 } else {
                     showLogStatus("", STATUS_GREY);
                     Path file = chooseSaveFile("Get from Card", "X4_card_"
@@ -1079,9 +1080,9 @@ public class X4DataPanel extends JPanel {
             return count + " bytes";
         }
         if (count < 1_000_000) {
-            return String.format("%.1f kB", count / 1e3);
+            return String.format(java.util.Locale.ROOT, "%.1f kB", count / 1e3);
         }
-        return String.format("%.1f MB", count / 1e6);
+        return String.format(java.util.Locale.ROOT, "%.1f MB", count / 1e6);
     }
 
     /** A file error in words; these exceptions' own messages are just the path. */

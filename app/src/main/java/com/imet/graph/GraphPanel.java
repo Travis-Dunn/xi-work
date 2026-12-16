@@ -678,7 +678,7 @@ public class GraphPanel extends JPanel {
         memoryNote.setText("<html>" + grouped(points) + " points per series: "
                 + duration(points) + " at 1 point/s, " + megabytes(bytes) + " for "
                 + (count == 1 ? "1 series" : count + " series")
-                + ". Memory is allocated on Apply; large values require substantial RAM."
+                + ". Memory is allocated on Apply."
                 + applied + "</html>");
     }
 
@@ -923,7 +923,7 @@ public class GraphPanel extends JPanel {
             following = true;
             viewChanged();
         });
-        zoomedLabel = new JLabel("zoomed");
+        zoomedLabel = new JLabel("Zoomed");
         zoomedLabel.setFont(zoomedLabel.getFont().deriveFont(Font.ITALIC, 11f));
         zoomedLabel.setForeground(STATUS_GREY);
         zoomedLabel.setToolTipText("Time axis fixed by zoom. Reset View resumes following.");

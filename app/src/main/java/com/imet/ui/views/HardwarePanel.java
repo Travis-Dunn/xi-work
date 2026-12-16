@@ -351,9 +351,9 @@ public class HardwarePanel extends JPanel {
 
         // COM Port dropdown
         gbc.gridx = 1;
-        j1ComPortCombo = new JComboBox<>(new String[]{"Please select a COM port"});
+        j1ComPortCombo = new JComboBox<>(new String[]{PORT_PLACEHOLDER});
         j1ComPortCombo.setPreferredSize(new Dimension(190, 28));
-        j1ComPortCombo.setPrototypeDisplayValue("Please select a COM port");
+        j1ComPortCombo.setPrototypeDisplayValue(PORT_PLACEHOLDER);
         addPortRefreshListener(j1ComPortCombo);
         panel.add(createFieldColumn("COM Port", j1ComPortCombo), gbc);
 
@@ -401,9 +401,9 @@ public class HardwarePanel extends JPanel {
 
         // COM Port dropdown
         gbc.gridx = 1;
-        j3ComPortCombo = new JComboBox<>(new String[]{"Please select a COM port"});
+        j3ComPortCombo = new JComboBox<>(new String[]{PORT_PLACEHOLDER});
         j3ComPortCombo.setPreferredSize(new Dimension(190, 28));
-        j3ComPortCombo.setPrototypeDisplayValue("Please select a COM port");
+        j3ComPortCombo.setPrototypeDisplayValue(PORT_PLACEHOLDER);
         addPortRefreshListener(j3ComPortCombo);
         panel.add(createFieldColumn("COM Port", j3ComPortCombo), gbc);
 
@@ -457,9 +457,9 @@ public class HardwarePanel extends JPanel {
 
         // COM Port dropdown
         gbc.gridx = 0;
-        xq2ComPortCombo = new JComboBox<>(new String[]{"Please select a COM port"});
+        xq2ComPortCombo = new JComboBox<>(new String[]{PORT_PLACEHOLDER});
         xq2ComPortCombo.setPreferredSize(new Dimension(190, 28));
-        xq2ComPortCombo.setPrototypeDisplayValue("Please select a COM port");
+        xq2ComPortCombo.setPrototypeDisplayValue(PORT_PLACEHOLDER);
         addPortRefreshListener(xq2ComPortCombo);
         panel.add(createFieldColumn("COM Port", xq2ComPortCombo), gbc);
 
@@ -556,7 +556,7 @@ public class HardwarePanel extends JPanel {
     //  COM port enumeration
     // ────────────────────────────────────────────────────────────────────────
 
-    private static final String PORT_PLACEHOLDER = "Please select a COM port";
+    private static final String PORT_PLACEHOLDER = "Select a COM port";
 
     /**
      * Attaches a {@link PopupMenuListener} that refreshes the port list
@@ -728,7 +728,7 @@ public class HardwarePanel extends JPanel {
 
         // Disable the button while the connection attempt runs.
         j1ConnectButton.setEnabled(false);
-        j1ConnectButton.setText("Connecting...");
+        j1ConnectButton.setText("Connecting\u2026");
         setProductChoiceEnabled(false);
 
         new SwingWorker<Void, Void>() {
@@ -987,7 +987,7 @@ public class HardwarePanel extends JPanel {
 
         // Disable controls while the connection attempt runs.
         j3ConnectButton.setEnabled(false);
-        j3ConnectButton.setText("Connecting...");
+        j3ConnectButton.setText("Connecting\u2026");
         j3ComPortCombo.setEnabled(false);
         j3BaudCombo.setEnabled(false);
 
@@ -1104,7 +1104,7 @@ public class HardwarePanel extends JPanel {
         }
 
         xq2ConnectButton.setEnabled(false);
-        xq2ConnectButton.setText("Connecting...");
+        xq2ConnectButton.setText("Connecting\u2026");
         setProductChoiceEnabled(false);
 
         new SwingWorker<Void, Void>() {
@@ -1205,15 +1205,16 @@ public class HardwarePanel extends JPanel {
 
         if (!hasLexicon && !hasPlugin) {
             sb.append("No lexicon or plugin was found. "
-                    + "Place the lexicon file in the <b>\\lexicons</b> "
-                    + "directory and the plugin file in the <b>\\plugins</b> directory.");
+                    + "Place the lexicon file in the <b>lexicons</b> "
+                    + "folder and the plugin file in the <b>plugins</b> folder.");
         } else if (!hasLexicon) {
             sb.append("No lexicon file was found. "
-                    + "Place the lexicon file in the <b>\\lexicons</b> directory.");
+                    + "Place the lexicon file in the <b>lexicons</b> folder.");
         } else {
             sb.append("No plugin was found. "
-                    + "Place the plugin file in the <b>\\plugins</b> directory.");
+                    + "Place the plugin file in the <b>plugins</b> folder.");
         }
+        sb.append("<br><br>Location: ").append(com.imet.AppPaths.home());
 
         sb.append("</body></html>");
 

@@ -4,6 +4,7 @@ import com.imet.device.ThermistorCalibration;
 import com.imet.device.X4Connection;
 import com.imet.device.X4Settings;
 import com.imet.device.X4SettingsFile;
+import com.imet.error.ErrorHandler;
 import com.imet.ui.NumberInput;
 
 import javax.swing.*;
@@ -494,7 +495,7 @@ public class ConfigurationPanel extends JPanel {
                 try {
                     refused = get();
                 } catch (Exception e) {
-                    showError("Writing to the X4 failed: " + e);
+                    showError("Writing to the X4 failed: " + ErrorHandler.reason(e));
                     return;
                 }
 
@@ -661,7 +662,8 @@ public class ConfigurationPanel extends JPanel {
             statusLabel.setText("Loaded " + name + ". Its "
                     + String.join(" and ", replaced)
                     + (replaced.size() == 1 ? " differs" : " differ")
-                    + " from the connected X4's; Configure X4 will overwrite it.");
+                    + " from the connected X4's. Configure X4 will overwrite "
+                    + (replaced.size() == 1 ? "it." : "them."));
             statusLabel.setForeground(WARNING_ORANGE);
         }
     }

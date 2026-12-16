@@ -196,7 +196,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                     Desktop.getDesktop().browse(new URI(uri));
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(this,
-                            "Could not open: " + uri,
+                            "Could not open " + uri + ".",
                             "Error",
                             JOptionPane.ERROR_MESSAGE);
                 }
