@@ -871,8 +871,8 @@ public class X4DataPanel extends JPanel {
                     return;
                 }
                 String text = switch (result.erase()) {
-                    case ERASED -> "Card erased.";
-                    case NO_CARD -> "Card not detected.";
+                    case ERASED -> "Card erased";
+                    case NO_CARD -> "Card not detected";
                     case PUBLISHING_ON -> "Card not erased: data publishing could not"
                             + " be turned off.";
                     case NO_REPLY -> "The X4 did not confirm the erase.";
@@ -880,7 +880,8 @@ public class X4DataPanel extends JPanel {
                 if (result.publishingLeftOff()) {
                     // Configure X4 reads the X4 before it writes, so it
                     // finds publishing off and turns it on.
-                    showLogStatus(text + " Data publishing may be off."
+                    showLogStatus(text + (text.endsWith(".") ? "" : ".")
+                            + " Data publishing may be off."
                             + " Set Data on and click Configure X4.", ERROR_RED);
                 } else if (result.erase() == X4Connection.CardErase.ERASED) {
                     showLogStatus(text, STATUS_GREY);
@@ -934,7 +935,7 @@ public class X4DataPanel extends JPanel {
                 if (size == null) {
                     showLogStatus("The X4 did not report the card's data size.", ERROR_RED);
                 } else if (size < 0) {
-                    showLogStatus("Card not detected.", ERROR_RED);
+                    showLogStatus("Card not detected", ERROR_RED);
                 } else if (size == 0) {
                     showLogStatus("The card is empty.", STATUS_GREY);
                 } else {
