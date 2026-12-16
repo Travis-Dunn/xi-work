@@ -40,8 +40,8 @@ import java.util.function.Consumer;
  * <p>The J1 terminal is live, and the board and port fields show the
  * latest data line once the X4's settings have been read (see
  * {@link #setConnection}). The J3 terminal shows J3 while it is connected.
- * Which data
- * column feeds which field is described in {@code docs/x4-data-format.md}.
+ * Which data column feeds which field is described in
+ * {@code docs/x4-data-format.md}.
  */
 public class X4DataPanel extends JPanel {
 
@@ -123,8 +123,6 @@ public class X4DataPanel extends JPanel {
     /** Width of a port row's sensor-name column, so value columns line up. */
     private static final int SENSOR_NAME_WIDTH = 230;
 
-    // ── Display fields ───────────────────────────────────────────────────────
-
     /** Board value fields, indexed like the board data columns. */
     private final JTextField[] boardFields = new JTextField[BOARD_LABELS.length];
 
@@ -142,8 +140,6 @@ public class X4DataPanel extends JPanel {
      * until the settings have been read from the X4 (#27).
      */
     private JLabel statusLabel;
-
-    // ── Card and logging controls ────────────────────────────────────────────
 
     private JButton eraseCardButton;
     private JButton getFromCardButton;
@@ -191,17 +187,11 @@ public class X4DataPanel extends JPanel {
     private JButton markButton;
     private JTextField markField;
 
-    // ── Terminals ────────────────────────────────────────────────────────────
-
     private TerminalPane j1Terminal;
     private TerminalPane j3Terminal;
 
-    // ── Connection ───────────────────────────────────────────────────────────
-
     /** J1 connection feeding the J1 terminal; null when disconnected. */
     private X4Connection connection;
-
-    // ── Logging (#37, #38) ───────────────────────────────────────────────────
 
     /** The log being written; null when not logging. Set on the EDT. */
     private volatile DataLog log;
@@ -248,8 +238,6 @@ public class X4DataPanel extends JPanel {
     private final Consumer<byte[]> j3Receiver =
             data -> SwingUtilities.invokeLater(() -> j3Terminal.append(data));
 
-    // ── Data lines ───────────────────────────────────────────────────────────
-
     /**
      * Layout of the data lines, from the settings read at connect; null
      * until then, so nothing is shown before the settings are known (#27).
@@ -289,15 +277,9 @@ public class X4DataPanel extends JPanel {
      */
     private static final int UNMATCHED_LINES_BEFORE_ERROR = 3;
 
-    // ── Layout ───────────────────────────────────────────────────────────────
-
     /** Displays on top, terminals below. */
     private JSplitPane split;
     private JScrollPane topScroll;
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Construction
-    // ────────────────────────────────────────────────────────────────────────
 
     public X4DataPanel() {
         setLayout(new BorderLayout());
@@ -313,9 +295,6 @@ public class X4DataPanel extends JPanel {
 
         card.add(createHeadingRow(), BorderLayout.NORTH);
 
-        // Top: image + displays + buttons. Bottom: terminals. The divider
-        // lets the user trade display space for terminal history; the top
-        // scrolls if the window is too small for it.
         topScroll = new JScrollPane(createDisplayArea());
         topScroll.setBorder(BorderFactory.createEmptyBorder());
         topScroll.getViewport().setBackground(CARD_BG);
@@ -466,7 +445,7 @@ public class X4DataPanel extends JPanel {
         }
         if (feed != null && device != null && device.equals(feedDevice)
                 && feed.channels().equals(channels)) {
-            return; // as it was
+            return;
         }
         if (feed != null) {
             DataFeeds.remove(feed);
@@ -488,7 +467,6 @@ public class X4DataPanel extends JPanel {
     /** Status for a format with no data trouble: its problem, warning, or nothing. */
     private void showFormatStatus() {
         if (format.problem() != null) {
-            // #27: without every setting the data format isn't known.
             showStatus(format.problem(), ERROR_RED);
         } else if (format.warning() != null) {
             showStatus(format.warning(), WARNING_ORANGE);
@@ -501,10 +479,6 @@ public class X4DataPanel extends JPanel {
         statusLabel.setText(text);
         statusLabel.setForeground(color);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Data lines (#27–#32)
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Takes bytes as they arrive on J1, and shows each complete data line
@@ -564,7 +538,6 @@ public class X4DataPanel extends JPanel {
             }
         }
 
-        // The same line, as numbers, for the Graph tab.
         if (feed != null) {
             double[] numbers = new double[feedColumns.length];
             for (int i = 0; i < numbers.length; i++) {
@@ -616,10 +589,6 @@ public class X4DataPanel extends JPanel {
 
         return headingRow;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Logging and Mark (#37, #38)
-    // ────────────────────────────────────────────────────────────────────────
 
     private static final DateTimeFormatter LOG_NAME_TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
@@ -750,10 +719,6 @@ public class X4DataPanel extends JPanel {
         logStatusLabel.setForeground(color);
         logStatusLabel.setToolTipText(null);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  The microSD card (#35, #36)
-    // ────────────────────────────────────────────────────────────────────────
 
     /** Data lines are about to stop for a while: graphs break their lines here. */
     private void breakGraphs() {
@@ -1097,10 +1062,6 @@ public class X4DataPanel extends JPanel {
         return (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Ports
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Shows the labels and value fields for the sensor configured on a port
      * (#29). Any ID other than the temperature or humidity sensor leaves
@@ -1165,10 +1126,6 @@ public class X4DataPanel extends JPanel {
         split.setDividerLocation(Math.max(0, Math.min(wanted, limit)));
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Display area (image, board, ports, buttons)
-    // ────────────────────────────────────────────────────────────────────────
-
     private JPanel createDisplayArea() {
         JPanel area = new JPanel(new BorderLayout(20, 0));
         area.setBackground(CARD_BG);
@@ -1183,7 +1140,6 @@ public class X4DataPanel extends JPanel {
         displays.add(Box.createVerticalStrut(8));
         displays.add(createButtonBar());
 
-        // Keep the displays at their natural size, top-left.
         JPanel holder = new JPanel(new BorderLayout());
         holder.setBackground(CARD_BG);
         holder.add(displays, BorderLayout.NORTH);
@@ -1240,8 +1196,6 @@ public class X4DataPanel extends JPanel {
                     boardFields[i]), gbc);
         }
 
-        // Take up any spare width on the right so the grid stays left-aligned
-        // with the port labels below it.
         gbc.gridx = 1 + BOARD_FIELDS_PER_ROW;
         gbc.gridy = 0;
         gbc.weightx = 1.0;
@@ -1293,25 +1247,19 @@ public class X4DataPanel extends JPanel {
         return createValueColumn("Sensor", "", name);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Button bar (#35–#38)
-    // ────────────────────────────────────────────────────────────────────────
-
     private JPanel createButtonBar() {
         JPanel bar = new JPanel(new BorderLayout());
         bar.setBackground(CARD_BG);
         bar.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        // Left: Erase Card (#35)
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         left.setBackground(CARD_BG);
         eraseCardButton = createStyledButton("Erase Card");
-        eraseCardButton.setEnabled(false); // until J1 connects
+        eraseCardButton.setEnabled(false);
         eraseCardButton.addActionListener(e -> onEraseCard());
         left.add(eraseCardButton);
         bar.add(left, BorderLayout.WEST);
 
-        // Right: Get from Card (#36) | Start Logging (#37) | Mark (#38)
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         right.setBackground(CARD_BG);
 
@@ -1321,8 +1269,8 @@ public class X4DataPanel extends JPanel {
         cardProgress.setVisible(false);
         right.add(cardProgress);
 
-        getFromCardButton = createStyledButton("Get from Card"); // or "Cancel"
-        getFromCardButton.setEnabled(false); // until J1 connects
+        getFromCardButton = createStyledButton("Get from Card");
+        getFromCardButton.setEnabled(false);
         getFromCardButton.addActionListener(e -> onGetFromCard());
         right.add(getFromCardButton);
 
@@ -1331,12 +1279,12 @@ public class X4DataPanel extends JPanel {
         logButton.setPreferredSize(new Dimension(
                 logButton.getFontMetrics(logButton.getFont())
                         .stringWidth("Stop Logging") + 32, 32));
-        logButton.setEnabled(false); // until J1 connects
+        logButton.setEnabled(false);
         logButton.addActionListener(e -> onLogButton());
         right.add(logButton);
 
         markButton = createStyledButton("Mark");
-        markButton.setEnabled(false); // no log open yet
+        markButton.setEnabled(false);
         markButton.addActionListener(e -> onMark());
         right.add(markButton);
 
@@ -1344,23 +1292,17 @@ public class X4DataPanel extends JPanel {
         markField.putClientProperty("JTextField.placeholderText", "Mark:");
         markField.setPreferredSize(new Dimension(
                 markField.getPreferredSize().width, 32));
-        markField.addActionListener(e -> onMark()); // Enter in the field
+        markField.addActionListener(e -> onMark());
         right.add(markField);
 
         bar.add(right, BorderLayout.EAST);
 
-        // Between the two groups: which file is being logged to, or what
-        // went wrong (#6).
         logStatusLabel = new JLabel("", SwingConstants.RIGHT);
         logStatusLabel.setFont(logStatusLabel.getFont().deriveFont(Font.PLAIN, 12f));
         logStatusLabel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 4));
         bar.add(logStatusLabel, BorderLayout.CENTER);
         return bar;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Terminals (#33, #34)
-    // ────────────────────────────────────────────────────────────────────────
 
     private JPanel createTerminalArea() {
         JPanel panel = new JPanel(new GridBagLayout());
@@ -1391,10 +1333,6 @@ public class X4DataPanel extends JPanel {
 
         return panel;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Helpers
-    // ────────────────────────────────────────────────────────────────────────
 
     private JLabel createSectionLabel(String text) {
         JLabel label = new JLabel(text);

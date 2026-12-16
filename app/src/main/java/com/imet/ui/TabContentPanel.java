@@ -52,21 +52,16 @@ public class TabContentPanel extends JPanel {
         bodyPanel = new JPanel(cardLayout);
         bodyPanel.setBackground(new Color(228, 230, 235));
 
-        // Hardware is always present
         bodyPanel.add(hardwarePanel, VIEW_HARDWARE);
 
         add(bodyPanel, BorderLayout.CENTER);
 
-        // Listen for device selection
         hardwarePanel.setDeviceSelectionListener(this::onDeviceSelected);
         hardwarePanel.setInterruptCheck(() -> confirmInterrupt("Disconnect"));
 
-        // Forward J1 connect/disconnect events to the Configuration panel,
-        // which shows the settings read at connect, and to the X4 Data
-        // panel for those settings and its J1 terminal.
         hardwarePanel.setConnectionListener(conn -> {
             if (conn == null) {
-                setLastSent(null); // disconnected: nothing is going on
+                setLastSent(null);
             }
             for (Component c : bodyPanel.getComponents()) {
                 if (c instanceof ConfigurationPanel cp) {
@@ -77,7 +72,6 @@ public class TabContentPanel extends JPanel {
             }
         });
 
-        // The same for the XQ2's connection and its Data panel.
         hardwarePanel.setXQ2ConnectionListener(conn -> {
             if (conn == null) {
                 setLastSent(null);
@@ -89,14 +83,12 @@ public class TabContentPanel extends JPanel {
             }
         });
 
-        // Everything sent to the device, for the activity indicator. This
-        // arrives on the sending thread.
+        // Arrives on the sending thread.
         hardwarePanel.setSendListener(data -> {
             Sent sent = new Sent(describe(data), System.currentTimeMillis());
             SwingUtilities.invokeLater(() -> setLastSent(sent));
         });
 
-        // Same for J3, which feeds the X4 Data panel's J3 terminal.
         hardwarePanel.setJ3ConnectionListener(conn -> {
             for (Component c : bodyPanel.getComponents()) {
                 if (c instanceof X4DataPanel dp) {
@@ -105,14 +97,12 @@ public class TabContentPanel extends JPanel {
             }
         });
 
-        // Initial state: just Hardware
         breadcrumbBar.setViews(List.of(VIEW_HARDWARE));
         showView(VIEW_HARDWARE);
 
     }
 
     private void onDeviceSelected(String device) {
-        // Remove all cards except Hardware
         for (Component c : bodyPanel.getComponents()) {
             if (c != hardwarePanel) {
                 // Stop a discarded Data panel from listening to J1.
@@ -127,7 +117,6 @@ public class TabContentPanel extends JPanel {
             }
         }
 
-        // Build the view list and add panels based on device
         List<String> views = new ArrayList<>();
         views.add(VIEW_HARDWARE);
 
@@ -137,9 +126,6 @@ public class TabContentPanel extends JPanel {
                 views.add(VIEW_DATA);
                 ConfigurationPanel configuration = new ConfigurationPanel();
                 X4DataPanel data = new X4DataPanel();
-                // If J1 is already connected (the product was picked
-                // again), the new panels still need its settings.
-                // After Configure X4, the other screens follow the device.
                 configuration.setSettingsListener(settings -> {
                     data.settingsChanged(settings);
                     hardwarePanel.settingsChanged(settings);
@@ -160,7 +146,7 @@ public class TabContentPanel extends JPanel {
                 data.setConnection(hardwarePanel.getXQ2Connection());
                 bodyPanel.add(data, VIEW_DATA);
             }
-            // IMet-XF, IMet-4RSB → just Hardware, no extra views
+            // iMet-XF and iMet-4RSB have only Hardware.
         }
 
         breadcrumbBar.setViews(views);

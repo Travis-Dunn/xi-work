@@ -47,7 +47,6 @@ public class ErrorHandler {
 
         JLabel header = new JLabel(hdg);
         header.setFont(header.getFont().deriveFont(Font.BOLD, 15f));
-        // Errors are red; orange is for warnings (SoW #6, #7).
         header.setForeground(Colors.RED);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
         pnl.add(header);

@@ -35,13 +35,11 @@ public class BreadcrumbBar extends JPanel {
                 BorderFactory.createEmptyBorder(4, 12, 4, 12)
         ));
 
-        // ── Left side: breadcrumb links ──
         linksPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 8));
         linksPanel.setBackground(Color.WHITE);
 
         add(linksPanel, BorderLayout.WEST);
 
-        // ── Right side: three-dot menu button ──
         add(new MenuButton(), BorderLayout.EAST);
 
         setViews(List.of(TabContentPanel.VIEW_HARDWARE));
@@ -103,7 +101,6 @@ public class BreadcrumbBar extends JPanel {
         linksPanel.removeAll();
         linkLabels.clear();
 
-        // Re-add the icon
         JLabel icon = new JLabel("\u24D8");
         icon.setFont(icon.getFont().deriveFont(Font.BOLD, 20f));
         icon.setForeground(LINK_COLOR);

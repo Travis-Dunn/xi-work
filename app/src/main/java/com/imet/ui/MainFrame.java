@@ -23,7 +23,7 @@ import java.util.Set;
  * SoW requirements addressed here:
  * <ul>
  *   <li>#1 — Title in top left: "iMet-XI [version]"</li>
- *   <li>#2 — Menu in top right (gear icon, currently three-dot placeholder)</li>
+ *   <li>#2 — Menu: the three-dot {@link MenuButton} at the top right of each tab's content</li>
  *   <li>#3 — Contact info in menu: website, email, phone</li>
  *   <li>#4 — Part number and version in menu</li>
  *   <li>#5 — Manufacturing features toggle in menu</li>
@@ -58,8 +58,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
                 exit();
             }
         });
-        // Large enough for the Data and Graph screens without scrolling,
-        // but never larger than the screen has room for.
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getMaximumWindowBounds();
         setSize(Math.min(DEFAULT_WIDTH, screen.width), Math.min(DEFAULT_HEIGHT, screen.height));
@@ -68,8 +66,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         int loaded = Loader.LoadLexiconsAndPlugins();
         if (loaded != Loader.SUCCESS) {
-            // Without them no device can be selected; say what is missing
-            // and where it was looked for.
             String missing = (loaded == Loader.NO_PLUGIN_DIR) ? "plugins"
                     : (loaded == Loader.NO_LEXICONS_DIR) ? "lexicons" : null;
             ErrorHandler.ShowDialog("Error", "Error", (missing == null)
@@ -93,7 +89,7 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         addNewTab();
         addPlusTab();
 
-        // Intercept clicks on the "+" tab to create a new tab instead of selecting it.
+        // Selecting the "+" tab opens a new tab instead.
         tabbedPane.addChangeListener(e -> {
             if (Boolean.TRUE.equals(tabbedPane.getClientProperty("suppressNewTab"))) {
                 return;
@@ -112,8 +108,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         setLayout(new BorderLayout());
         add(tabbedPane, BorderLayout.CENTER);
 
-        // The activity indicator: what the selected tab is sending. A
-        // manufacturing feature, so hidden until those are enabled.
         activityBar.setVisible(false);
         add(activityBar, BorderLayout.SOUTH);
         tabbedPane.addChangeListener(e -> refreshActivity());
@@ -121,17 +115,12 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Menu button + popup
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Builds and shows the application popup menu below the given component.
      */
     public void showAppMenu(Component anchor) {
         JPopupMenu menu = new JPopupMenu();
 
-        // ── Graph (not in the SoW): a tab that plots the devices' data ──
         JMenuItem graphItem = createMenuItem("Graph");
         graphItem.setToolTipText("Graph data from connected devices");
         graphItem.addActionListener(e -> addGraphTab());
@@ -139,7 +128,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         menu.addSeparator();
 
-        // ── Contact section (SoW req #3) ──
         JLabel contactHeader = new JLabel("  Contact InterMet");
         contactHeader.setFont(contactHeader.getFont().deriveFont(Font.BOLD, 12f));
         contactHeader.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
@@ -153,14 +141,12 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
 
         menu.addSeparator();
 
-        // ── Part number / version (SoW req #4) ──
         JMenuItem versionItem = createMenuItem(AppInfo.FULL_PART_NUMBER);
         versionItem.setEnabled(false);
         menu.add(versionItem);
 
         menu.addSeparator();
 
-        // ── Manufacturing features toggle (SoW req #5) ──
         JCheckBoxMenuItem mfgToggle = new JCheckBoxMenuItem(
                 "Enable Manufacturing Features");
         mfgToggle.setSelected(manufacturingEnabled);
@@ -206,10 +192,9 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
     }
 
     /**
-     * Called when the manufacturing-features checkbox is toggled.
-     * Currently a placeholder — manufacturing views don't exist yet
-     * (SoW req #5: "Until the version of this SoW is released to include
-     * the manufacturing features, this is just a placeholder.").
+     * Called when the manufacturing-features checkbox is toggled
+     * (SoW req #5): shows or hides the activity indicator and passes the
+     * setting to every tab.
      */
     private void onManufacturingToggled() {
         activityBar.setVisible(manufacturingEnabled);
@@ -220,7 +205,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
             activityTimer.stop();
         }
 
-        // Propagate to every tab's HardwarePanel.
         for (int i = 0; i < tabbedPane.getTabCount(); i++) {
             Component comp = tabbedPane.getComponentAt(i);
             if (comp instanceof TabContentPanel tcp) {
@@ -264,10 +248,6 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         activityBar.show(sent, System.currentTimeMillis());
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Resource discovery callback
-    // ────────────────────────────────────────────────────────────────────────
-
     private static final String[] ALL_PRODUCTS =
             {"iMet-X4", "iMet-XQ2", "iMet-XF", "iMet-4RSB"};
 
@@ -297,18 +277,12 @@ public class MainFrame extends JFrame implements ResourceScannerListener {
         }
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Tab management (unchanged from previous implementation)
-    // ────────────────────────────────────────────────────────────────────────
-
     private void addNewTab() {
         tabCounter++;
         String title = (tabCounter == 1) ? "New Tab" : "New Tab " + tabCounter;
         TabContentPanel content = new TabContentPanel();
-        // A new tab has to be told what the scanner already found, or it
-        // takes every product's lexicon and plugin to be missing.
+        // Or the tab takes every product's lexicon and plugin to be missing.
         showResources(content.GetHardwarePanel());
-        // Likewise the manufacturing setting, which may already be on.
         content.setManufacturingEnabled(manufacturingEnabled);
         content.setActivityListener(this::refreshActivity);
         tabbedPane.addTab(title, content);
