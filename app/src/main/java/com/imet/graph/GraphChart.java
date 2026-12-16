@@ -72,8 +72,6 @@ final class GraphChart {
     /** In a scatter, no more points than this are drawn per series. */
     private static final int MAX_SCATTER_POINTS = 20_000;
 
-    // ── What to draw; set by the owner, then refresh() ──────────────────────
-
     /** The X axis when one series is plotted against another. */
     final AxisSettings xAxis = new AxisSettings();
     final AxisSettings leftAxis = new AxisSettings();
@@ -83,8 +81,6 @@ final class GraphChart {
     boolean utc;
     String title = "";
     float lineWidth = 2f;
-
-    // ── JFreeChart ──────────────────────────────────────────────────────────
 
     private final XYPlot plot = new XYPlot();
     private final JFreeChart chart;
@@ -221,10 +217,6 @@ final class GraphChart {
         return (area == null || area.getWidth() < 50) ? 800 : (int) area.getWidth();
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Drawing
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Draws the series over a stretch of time.
      *
@@ -307,7 +299,6 @@ final class GraphChart {
                 plot.setDataset(i, datasets[i]);
             }
 
-            // The limits.
             ValueAxis domain = plot.getDomainAxis();
             if (time) {
                 domain.setRange(fromMs, toMs);
@@ -321,7 +312,6 @@ final class GraphChart {
             for (int a = 0; a < 2; a++) {
                 ValueAxis axis = plot.getRangeAxis(a);
                 apply(axis, ySettings[a], min[a + 1], max[a + 1]);
-                // The right axis is there only when something is on it.
                 axis.setVisible(a == GraphSeries.LEFT || onAxis[a] > 0);
                 String label = ySettings[a].title;
                 if (label.isEmpty() && onAxis[a] == 1) {
@@ -421,9 +411,6 @@ final class GraphChart {
                 break;
             }
         }
-        // Times of day, with the seconds only when ticks are less than a
-        // minute apart; the day is in the axis's title. Ticks a day or
-        // more apart are days.
         String pattern = (step < 60) ? "HH:mm:ss" : (step < 86_400) ? "HH:mm" : "d MMM";
         SimpleDateFormat format = new SimpleDateFormat(pattern);
         format.setTimeZone(axis.getTimeZone());
@@ -447,10 +434,6 @@ final class GraphChart {
         String to = day.format(new Date((long) toMs));
         return (from.equals(to) ? from : from + " to " + to) + (utc ? " (UTC)" : "");
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  The mouse
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Takes up whatever limits the user has just dragged or scrolled the
@@ -545,10 +528,6 @@ final class GraphChart {
         double largest = Math.max(Math.abs(axis.getLowerBound()), Math.abs(axis.getUpperBound()));
         return NiceScale.format(NiceScale.stepFor(0, span) / 100, largest).format(value);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  A picture of it
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * The graph as shown, as an image.

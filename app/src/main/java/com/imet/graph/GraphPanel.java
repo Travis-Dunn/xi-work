@@ -80,8 +80,6 @@ public class GraphPanel extends JPanel {
 
     private static final String X_TIME = "Time";
 
-    // ── State ────────────────────────────────────────────────────────────────
-
     private final List<GraphSeries> series = new ArrayList<>();
     private final Map<GraphSeries, SeriesRow> rows = new LinkedHashMap<>();
 
@@ -127,8 +125,6 @@ public class GraphPanel extends JPanel {
     private final DataFeed.Listener feedListener = this::samples;
     private final Runnable feedsListener = this::feedsChanged;
     private final Timer timer = new Timer(REFRESH_MS, e -> tick());
-
-    // ── Controls ─────────────────────────────────────────────────────────────
 
     private final GraphChart chart;
     private JLabel statusLabel;
@@ -205,10 +201,6 @@ public class GraphPanel extends JPanel {
         spare = null;
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Data arriving
-    // ────────────────────────────────────────────────────────────────────────
-
     /** A device's data line: each series of that device takes its value. */
     private void samples(DataFeed feed, long timeMs, double[] values) {
         for (GraphSeries s : series) {
@@ -255,10 +247,6 @@ public class GraphPanel extends JPanel {
         updateSeriesControls();
         dirty = true;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Series
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Adds a series for a connected device's value.
@@ -380,7 +368,7 @@ public class GraphPanel extends JPanel {
         seriesHint.setVisible(!seriesHint.getText().isEmpty());
     }
 
-    /** The controls of one series, two lines in the side panel. */
+    /** The controls of one series, three lines in the side panel. */
     private final class SeriesRow {
         final GraphSeries s;
         final JPanel panel = new JPanel(new GridBagLayout());
@@ -426,8 +414,6 @@ public class GraphPanel extends JPanel {
             remove.setToolTipText("Remove series");
             remove.addActionListener(e -> removeSeries(s));
 
-            // Three lines: color, device and remove; then the value; then
-            // axis and style. The last two are indented under the device.
             JPanel first = new JPanel(new BorderLayout(6, 0));
             first.setBackground(CARD_BG);
             JPanel swatchHolder = new JPanel(new GridBagLayout());
@@ -463,7 +449,7 @@ public class GraphPanel extends JPanel {
                 DataFeed.Channel chosen = (DataFeed.Channel) channelCombo.getSelectedItem();
                 if (!updating && chosen != null && !chosen.equals(s.channel)) {
                     s.channel = chosen;
-                    s.buffer.clear(); // what it holds is another value's
+                    s.buffer.clear();
                     feedsChanged();
                     fillXCombo();
                 }
@@ -484,7 +470,6 @@ public class GraphPanel extends JPanel {
             s.deviceName = name;
             s.buffer.clear();
             if (feed != null && !feed.channels().isEmpty()) {
-                // The same value on the new device, if it has it.
                 int same = (s.channel == null) ? -1 : feed.indexOf(s.channel.id());
                 s.channel = feed.channels().get(Math.max(0, same));
             }
@@ -526,10 +511,6 @@ public class GraphPanel extends JPanel {
             }
         }
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  The view
-    // ────────────────────────────────────────────────────────────────────────
 
     private void tick() {
         if (!isShowing() || chart.isInteracting() || System.nanoTime() < nextRefreshNs) {
@@ -601,7 +582,6 @@ public class GraphPanel extends JPanel {
         paused = !paused;
         pausedAtMs = System.currentTimeMillis();
         pauseButton.setText(paused ? "Resume" : "Pause");
-        // Only the picture stops; points go on being collected.
         showStatus(paused ? "Paused. Data collection continues." : "", STATUS_GREY);
         viewChanged();
     }
@@ -625,10 +605,6 @@ public class GraphPanel extends JPanel {
         }
         viewChanged();
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Memory
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Sets how many points each series keeps, setting the memory aside
@@ -700,10 +676,6 @@ public class GraphPanel extends JPanel {
         }
         return String.format("%.0f minutes", seconds / 60.0);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Saving
-    // ────────────────────────────────────────────────────────────────────────
 
     private void saveImage() {
         Path file = chooseSaveFile("Save Image", "jpg",
@@ -816,10 +788,6 @@ public class GraphPanel extends JPanel {
         statusLabel.setToolTipText(null);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Layout
-    // ────────────────────────────────────────────────────────────────────────
-
     private JPanel createToolbar() {
         JPanel bar = new JPanel(new BorderLayout(10, 0));
         bar.setBackground(CARD_BG);
@@ -883,7 +851,6 @@ public class GraphPanel extends JPanel {
         side.setBackground(CARD_BG);
         side.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 10));
 
-        // ── Series ──
         side.add(sectionHeading("Series"));
         seriesHint = note("");
         side.add(seriesHint);
@@ -896,7 +863,6 @@ public class GraphPanel extends JPanel {
         addSeriesButton.addActionListener(e -> {
             List<DataFeed> feeds = DataFeeds.all();
             if (!feeds.isEmpty()) {
-                // The device of the last series, as the likeliest for the next.
                 String device = series.isEmpty() ? feeds.get(0).name()
                         : series.get(series.size() - 1).deviceName;
                 addSeries(DataFeeds.named(device) != null ? device : feeds.get(0).name(), null);
@@ -904,7 +870,6 @@ public class GraphPanel extends JPanel {
         });
         side.add(leftAligned(addSeriesButton));
 
-        // ── X axis ──
         side.add(sectionHeading("X Axis"));
         xCombo = new JComboBox<>();
         xCombo.addActionListener(e -> {
@@ -940,7 +905,6 @@ public class GraphPanel extends JPanel {
         });
         side.add(leftAligned(utcBox));
 
-        // Shown only when plotting against a series.
         xScalePanel = new JPanel();
         xScalePanel.setLayout(new BoxLayout(xScalePanel, BoxLayout.Y_AXIS));
         xScalePanel.setBackground(CARD_BG);
@@ -957,7 +921,6 @@ public class GraphPanel extends JPanel {
         xScalePanel.add(labelled("Pair within (s)", toleranceSpinner));
         side.add(xScalePanel);
 
-        // ── Y axes ──
         side.add(sectionHeading("Left Axis"));
         leftControls = new AxisControls(chart.leftAxis, true);
         side.add(leftControls.panel);
@@ -965,7 +928,6 @@ public class GraphPanel extends JPanel {
         rightControls = new AxisControls(chart.rightAxis, true);
         side.add(rightControls.panel);
 
-        // ── Display ──
         side.add(sectionHeading("Display"));
         JCheckBox gridBox = checkBox("Grid lines");
         gridBox.setSelected(true);
@@ -1004,7 +966,6 @@ public class GraphPanel extends JPanel {
         scaleCombo.addActionListener(e -> imageScale = scaleCombo.getSelectedIndex() + 1);
         side.add(labelled("Saved image size", scaleCombo));
 
-        // ── Memory ──
         side.add(sectionHeading("Memory"));
         capacitySpinner = new JSpinner(new SpinnerNumberModel(capacity, MIN_CAPACITY, MAX_CAPACITY, 50_000));
         capacitySpinner.setEditor(new JSpinner.NumberEditor(capacitySpinner, "#,##0"));
@@ -1029,7 +990,6 @@ public class GraphPanel extends JPanel {
 
         fillXCombo();
 
-        // The panel is as wide as the space it is given; only its height scrolls.
         JPanel holder = new WidthTrackingPanel();
         holder.setBackground(CARD_BG);
         holder.add(side, BorderLayout.NORTH);
@@ -1214,10 +1174,6 @@ public class GraphPanel extends JPanel {
             }
         }
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Helpers
-    // ────────────────────────────────────────────────────────────────────────
 
     private static void setText(JTextField field, String text) {
         if (!text.equals(field.getText())) {

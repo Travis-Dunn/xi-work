@@ -102,7 +102,6 @@ public final class NiceScale {
                 return ticks.stream().mapToDouble(Double::doubleValue).toArray();
             }
         }
-        // Less than a 1-2-5 step wide: round numbers, evenly spaced.
         int[] step = niceStep((upper - lower) / TARGET_STEPS);
         List<Double> ticks = new ArrayList<>();
         long k = (long) Math.ceil(ratio(lower, step) - 1e-9);
@@ -200,7 +199,6 @@ public final class NiceScale {
                 .round(new java.math.MathContext(2)).doubleValue();
     }
 
-    // ── 1-2-5 arithmetic ────────────────────────────────────────────────────
     // A step is kept as {mantissa, exponent}, meaning mantissa × 10^exponent,
     // so that multiples of it come out exact (0.3, not 0.30000000000000004).
 

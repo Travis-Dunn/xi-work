@@ -66,9 +66,10 @@ public class XQ2DataPanel extends JPanel {
             {"Satellites", ""},
     };
 
-    // ── Configuration controls ───────────────────────────────────────────────
-
-    /** /SRN: an unsigned 32-bit integer (#48). */
+    /**
+     * /SRN: 1 to 99999999. SoW #48 asks for an unsigned 32-bit integer;
+     * the XQ2 refuses more than eight digits.
+     */
     private JTextField serialField;
 
     /** /DRR: whole seconds between data points (#51). */
@@ -86,8 +87,6 @@ public class XQ2DataPanel extends JPanel {
     /** /STA and /STP (#45). */
     private JToggleButton streamToggle;
 
-    // ── Displays ─────────────────────────────────────────────────────────────
-
     /** The serial number as read from the device (#56). */
     private JTextField serialDisplay;
 
@@ -98,8 +97,6 @@ public class XQ2DataPanel extends JPanel {
 
     /** Next to the heading: what the screen is showing, or what went wrong. */
     private JLabel statusLabel;
-
-    // ── Connection ───────────────────────────────────────────────────────────
 
     /** The XQ2 connection; null when disconnected. */
     private XQ2Connection connection;
@@ -147,7 +144,7 @@ public class XQ2DataPanel extends JPanel {
                     : conn.getPortName() != null ? conn.getPortName() : "");
         }
         if (feed != null && device != null && device.equals(feedDevice)) {
-            return; // as it was
+            return;
         }
         if (feed != null) {
             DataFeeds.remove(feed);
@@ -196,8 +193,6 @@ public class XQ2DataPanel extends JPanel {
     /** For Load Coefficients From File; kept so it reopens where it was. */
     private JFileChooser calibrationChooser;
 
-    // ── Actions ──────────────────────────────────────────────────────────────
-
     private JButton configureButton;
     private JButton restartButton;
     private JButton getFromMemoryButton;
@@ -220,7 +215,10 @@ public class XQ2DataPanel extends JPanel {
      */
     private volatile XQ2MemoryDownload download;
 
-    /** Whether the stream was on before the memory read stopped it. */
+    /**
+     * Whether the stream is put back after the memory read: yes, unless
+     * it was known to be off.
+     */
     private boolean streamWasOn;
 
     /** Whether the memory read has been cancelled. */
@@ -267,8 +265,6 @@ public class XQ2DataPanel extends JPanel {
         card.add(createSectionLabel("Memory"));
         card.add(createMemoryRow());
 
-        // Not in the SoW: everything the XQ2 sends, as on the X4's Data
-        // screen. A manufacturing feature, so hidden until those are on.
         terminal = new TerminalPane();
         terminal.setAlignmentX(Component.LEFT_ALIGNMENT);
         terminal.setPreferredSize(new Dimension(100, TERMINAL_HEIGHT));
@@ -291,10 +287,6 @@ public class XQ2DataPanel extends JPanel {
         setConnection(null);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Connection
-    // ────────────────────────────────────────────────────────────────────────
-
     /**
      * Called by the parent when the XQ2 connection is established or
      * dropped.  On connect the configuration is filled in from the
@@ -310,7 +302,7 @@ public class XQ2DataPanel extends JPanel {
         boolean downloading = download != null;
         connection = conn;
         if (downloading) {
-            finishDownload(); // nothing more will arrive
+            finishDownload();
         }
         lineBuffer.setLength(0);
         watchStream();
@@ -367,13 +359,12 @@ public class XQ2DataPanel extends JPanel {
             String serial = plainInteger(settings.serialNumber());
             serialField.setText(serial);
             serialDisplay.setText(serial);
-            updateFeed(); // it is named by its serial number
+            updateFeed();
         }
         if (settings.dataRate() != null) {
             try {
                 intervalSpinner.setValue(Integer.parseInt(settings.dataRate().trim()));
             } catch (NumberFormatException ignored) {
-                // left as it is
             }
         }
         if (settings.loggingMode() != null && settings.loggingMode().matches("[012]")) {
@@ -386,7 +377,6 @@ public class XQ2DataPanel extends JPanel {
                         Integer.parseInt(settings.humidityOffset().trim()
                                 .replaceFirst("^\\+", "")) / 10.0);
             } catch (NumberFormatException ignored) {
-                // left as it is
             }
         }
         for (int i = 0; i < coefficientFields.length; i++) {
@@ -408,10 +398,6 @@ public class XQ2DataPanel extends JPanel {
         String digits = padded.trim();
         return digits.matches("\\d+") ? digits.replaceFirst("^0+(?=\\d)", "") : digits;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Live data (#53)
-    // ────────────────────────────────────────────────────────────────────────
 
     /** Takes bytes as they arrive, and shows each complete data line. On the EDT. */
     private void received(byte[] data) {
@@ -446,7 +432,6 @@ public class XQ2DataPanel extends JPanel {
                 dataFields[i].setCaretPosition(0);
             }
         }
-        // The same values, as numbers, for the Graph tab.
         if (feed != null) {
             double[] numbers = new double[values.length];
             for (int i = 0; i < numbers.length; i++) {
@@ -461,10 +446,6 @@ public class XQ2DataPanel extends JPanel {
         }
         lastDataNs = System.nanoTime();
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Memory (#55)
-    // ────────────────────────────────────────────────────────────────────────
 
     /** Asks the XQ2 how full its memory is, off the EDT, and shows the answer. */
     private void refreshMemory() {
@@ -481,7 +462,7 @@ public class XQ2DataPanel extends JPanel {
             @Override
             protected void done() {
                 if (connection != conn) {
-                    return; // disconnected meanwhile
+                    return;
                 }
                 try {
                     XQ2Connection.Memory memory = get();
@@ -511,10 +492,6 @@ public class XQ2DataPanel extends JPanel {
         int tenths = Integer.parseInt(digits);
         return tenths / 10 + "." + tenths % 10;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Load Coefficients From File (#50)
-    // ────────────────────────────────────────────────────────────────────────
 
     /**
      * Fills in the serial number and the four coefficients from one of
@@ -554,10 +531,6 @@ public class XQ2DataPanel extends JPanel {
         showStatus("Loaded " + name + ". Click Configure XQ2 to apply.", STATUS_GREY);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Configure XQ2 (#44) and Restart XQ2 (#47)
-    // ────────────────────────────────────────────────────────────────────────
-
     /** Data lines are about to stop for a while: graphs break their lines here. */
     private void breakGraphs() {
         if (feed != null) {
@@ -583,7 +556,6 @@ public class XQ2DataPanel extends JPanel {
             try {
                 intervalMs = Long.parseLong(held.dataRate().trim()) * 1000;
             } catch (NumberFormatException ignored) {
-                // use the screen's
             }
         }
         long windowMs = intervalMs + 2500;
@@ -632,7 +604,7 @@ public class XQ2DataPanel extends JPanel {
             @Override
             protected void done() {
                 if (connection != conn) {
-                    return; // disconnected meanwhile
+                    return;
                 }
                 setBusy(false);
                 List<String> refused;
@@ -801,18 +773,16 @@ public class XQ2DataPanel extends JPanel {
         getFromMemoryButton.setText(download != null ? "Cancel" : "Get From Memory");
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Get From Memory (#54) and Erase Memory
-    // ────────────────────────────────────────────────────────────────────────
-
     private static final DateTimeFormatter FILE_NAME_TIME =
             DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
     /**
      * Get From Memory: asks the XQ2 how many packets it holds, asks where
-     * to save them, stops the data stream (its lines would otherwise run
-     * on from the last packet), has the XQ2 send its memory, and saves it
-     * as CSV while it arrives.  While that runs the button reads Cancel.
+     * to save them, creates the file, stops the data stream (its lines
+     * would otherwise land among the packets), has the XQ2 send its
+     * memory, and saves it as CSV while it arrives.  The stream is put
+     * back afterwards unless it is known to be off.  While that runs the
+     * button reads Cancel.
      */
     private void onGetFromMemory() {
         if (download != null) {
@@ -845,7 +815,6 @@ public class XQ2DataPanel extends JPanel {
                 try {
                     packets = Long.parseLong(get().packets().trim());
                 } catch (Exception e) {
-                    // reported below
                 }
                 if (packets < 0) {
                     setBusy(false);
@@ -908,7 +877,7 @@ public class XQ2DataPanel extends JPanel {
         }
     }
 
-    /** Stops the stream, then has the XQ2 send its memory into {@code file}. */
+    /** Creates {@code file}, stops the stream, then has the XQ2 send its memory into it. */
     private void startDownload(XQ2Connection conn, Path file, long packets) {
         // Put back afterwards unless it is known to be off.
         streamWasOn = !Boolean.FALSE.equals(streaming());
@@ -972,7 +941,7 @@ public class XQ2DataPanel extends JPanel {
         }
     }
 
-    /** Closes the file, says how it went, and turns the stream back on if it was. */
+    /** Closes the file, says how it went, and turns the stream back on unless it was known to be off. */
     private void finishDownload() {
         XQ2MemoryDownload current = download;
         if (current == null) {
@@ -1005,7 +974,6 @@ public class XQ2DataPanel extends JPanel {
             showStatus("Could not finish " + name + ": " + e.getMessage(), ERROR_RED);
         }
 
-        // Put the stream back, then the memory figures, off the EDT.
         XQ2Connection conn = connection;
         if (conn == null) {
             setBusy(false);
@@ -1072,7 +1040,6 @@ public class XQ2DataPanel extends JPanel {
                 try {
                     packets = get().packets();
                 } catch (Exception e) {
-                    // reported below
                 }
                 // Logging starts again at once, so a few packets may be there already.
                 if (packets != null && packets.trim().matches("\\d+")
@@ -1100,10 +1067,6 @@ public class XQ2DataPanel extends JPanel {
         statusLabel.setText(text);
         statusLabel.setForeground(color);
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Layout
-    // ────────────────────────────────────────────────────────────────────────
 
     private static final String INTERVAL_RULE =
             "Seconds Between Data Points must be a whole number from 1 to 9999.";
@@ -1166,7 +1129,7 @@ public class XQ2DataPanel extends JPanel {
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         right.setBackground(CARD_BG);
-        configureButton = createStyledButton("Configure XQ2"); // #44
+        configureButton = createStyledButton("Configure XQ2");
         configureButton.addActionListener(e -> onConfigure());
         right.add(configureButton);
         bar.add(right, BorderLayout.EAST);
@@ -1195,7 +1158,7 @@ public class XQ2DataPanel extends JPanel {
         row.add(createColumn("Memory Used (%)", memoryUsageField));
         packetCountField = createValueField(7);
         row.add(createColumn("Packets Stored", packetCountField));
-        getFromMemoryButton = createStyledButton("Get From Memory"); // #54; or "Cancel"
+        getFromMemoryButton = createStyledButton("Get From Memory");
         getFromMemoryButton.addActionListener(e -> onGetFromMemory());
         row.add(createColumn(" ", getFromMemoryButton));
 
@@ -1205,16 +1168,12 @@ public class XQ2DataPanel extends JPanel {
         memoryProgress.setVisible(false);
         row.add(createColumn(" ", memoryProgress));
 
-        eraseButton = createStyledButton("Erase Memory"); // not in the SoW
+        eraseButton = createStyledButton("Erase Memory");
         eraseButton.addActionListener(e -> onErase());
         eraseButton.setVisible(false);
         row.add(createColumn(" ", eraseButton));
         return row;
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    //  Helpers
-    // ────────────────────────────────────────────────────────────────────────
 
     private JPanel createRow() {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 2));
