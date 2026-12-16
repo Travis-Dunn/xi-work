@@ -97,8 +97,8 @@ public class XQ2Connection implements AutoCloseable {
             throw new IOException("Connection interrupted.", e);
         }
 
-        // The reader starts before anything else reads: from here on it
-        // is the only reader, and the plugin gets its bytes from it.
+        // The reader starts before the plugin does anything: the plugin's
+        // transport gets its bytes only from the reader.
         SerialPortTransport opened = new SerialPortTransport(port, "XQ2");
         transport = opened;
         opened.setWriteFailureListener(why -> lost(opened, why));
@@ -406,8 +406,6 @@ public class XQ2Connection implements AutoCloseable {
         disconnect();
     }
 
-    // ── Internal helpers ────────────────────────────────────────────────────
-
     /** How long {@link #stopPlugin} lets the plugin finish what it is doing. */
     private static final int STOP_COMM_WAIT_MS = 500;
 
@@ -461,7 +459,7 @@ public class XQ2Connection implements AutoCloseable {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
                 if (available < 0) {
-                    // jSSC's way of saying the port has gone.
+                    // jSSC reports -1, rather than throwing, when the port has gone.
                     lost(transport, "the port no longer answers");
                     break;
                 }

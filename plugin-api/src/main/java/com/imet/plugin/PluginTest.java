@@ -13,7 +13,8 @@ public interface PluginTest {
        value, or null on failure. */
     byte[] messageType_q(byte[] arg);
 
-    /* Command. arg is "<message name>=<value>". */
+    /* Command. arg is "<message name>=<value>", or just the name for a
+       command that takes no value. */
     void messageType_c(byte[] arg);
 
     /* Parameterized query. arg is "<message name>=<argument>", e.g.

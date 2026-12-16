@@ -81,7 +81,6 @@ public class J3Connection implements AutoCloseable {
 
             Thread.sleep(POST_OPEN_DELAY_MS);
 
-            // Port is open and settled — keep it.
             this.serialPort = port;
             this.baudRate = baudRate;
             Console.log("J3 port open");
@@ -165,10 +164,6 @@ public class J3Connection implements AutoCloseable {
         disconnect();
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Internal helpers
-    // ────────────────────────────────────────────────────────────────────────
-
     private void stopReader() {
         Thread reader = readerThread;
         readerThread = null;
@@ -197,7 +192,7 @@ public class J3Connection implements AutoCloseable {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
                 if (available < 0) {
-                    // jSSC's way of saying the port has gone.
+                    // jSSC reports -1, rather than throwing, when the port has gone.
                     loss.report("the port no longer answers");
                     break;
                 }

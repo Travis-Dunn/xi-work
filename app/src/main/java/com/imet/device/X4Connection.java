@@ -115,9 +115,8 @@ public class X4Connection implements AutoCloseable {
             throw new IOException("Connection interrupted.", e);
         }
 
-        // The port is open. Start the reader before anything else reads:
-        // from here on it is the only reader, and the plugin's transport
-        // gets its bytes from it.
+        // The reader starts before the plugin does anything: the plugin's
+        // transport gets its bytes only from the reader.
         SerialPortTransport opened = new SerialPortTransport(port, "J1");
         transport = opened;
         opened.setWriteFailureListener(why -> lost(opened, why));
@@ -128,8 +127,7 @@ public class X4Connection implements AutoCloseable {
         });
         startReader(port, transport);
 
-        // Let the plugin check that an X4 is on it. Any failure from the
-        // plugin must still release the port.
+        // Any failure from the plugin must still release the port.
         try {
             Console.log("J1 plugin startComm (ACK handshake)");
             plugin.setTransport(transport);
@@ -276,8 +274,6 @@ public class X4Connection implements AutoCloseable {
         }
         return refused;
     }
-
-    // ── The microSD card (SoW #35, #36) ─────────────────────────────────────
 
     /** What the X4 said to an erase. */
     public enum CardErase {
@@ -439,10 +435,6 @@ public class X4Connection implements AutoCloseable {
         disconnect();
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    //  Internal helpers
-    // ────────────────────────────────────────────────────────────────────────
-
     private void startReader(SerialPort port, SerialPortTransport transport) {
         readerThread = new Thread(() -> readLoop(port, transport), "imet-j1-reader");
         readerThread.setDaemon(true);
@@ -514,7 +506,7 @@ public class X4Connection implements AutoCloseable {
             while (!Thread.currentThread().isInterrupted()) {
                 int available = port.getInputBufferBytesCount();
                 if (available < 0) {
-                    // jSSC's way of saying the port has gone.
+                    // jSSC reports -1, rather than throwing, when the port has gone.
                     lost(transport, "the port no longer answers");
                     break;
                 }

@@ -154,8 +154,6 @@ class SerialPortTransport implements PluginTransport {
     @Override
     public synchronized void flush() {
         if (count > 0) {
-            // Streamed data can fill the buffer between plugin calls, so
-            // log the size; the J1 terminal shows the bytes themselves.
             Console.log(label + " plugin flush discarded " + count + " bytes");
             start = 0;
             count = 0;

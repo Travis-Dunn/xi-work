@@ -43,7 +43,8 @@ public record ThermistorCalibration(String serialNumber, List<String> coefficien
 
     /** Reads a calibration file's lines; see {@link #load}. */
     static ThermistorCalibration parse(List<String> lines) throws FormatException {
-        // Blank lines are skipped: the file ends with one.
+        // Blank lines are skipped (the file ends with one), so the line
+        // numbers in the messages count non-blank lines.
         List<String> values = new ArrayList<>();
         for (String line : lines) {
             String value = line.replace("﻿", "").trim();
@@ -56,7 +57,7 @@ public record ThermistorCalibration(String serialNumber, List<String> coefficien
                     + "coefficients, one per line, but found " + values.size()
                     + (values.size() == 1 ? " line." : " lines."));
         }
-        // Serial number: unsigned integer (X4 manual section 4.3.2)
+        // An unsigned integer on the X4 (manual section 4.3.2) and the XQ2 alike.
         if (!values.get(0).matches("\\d{1,10}")) {
             throw new FormatException("The first line must be the sensor's "
                     + "serial number, a whole number.");
@@ -67,7 +68,6 @@ public record ThermistorCalibration(String serialNumber, List<String> coefficien
                     continue;
                 }
             } catch (NumberFormatException e) {
-                // reported below
             }
             throw new FormatException("Line " + (i + 1) + " must be a number.");
         }

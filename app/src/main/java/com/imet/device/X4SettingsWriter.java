@@ -150,7 +150,7 @@ final class X4SettingsWriter {
         for (int port = X4Settings.FIRST_PORT; port <= X4Settings.LAST_PORT; port++) {
             X4Settings.Port asked = wanted.port(port);
             if (asked == null) {
-                continue; // not written
+                continue;
             }
             X4Settings.Port got = now.port(port);
             if (got == null || !samePort(asked, got, units)) {

@@ -61,8 +61,6 @@ public final class CardDownload implements Closeable {
     private long lastActivityMs;
     private boolean closed;
 
-    /* The flow, second by second, to tell the card's data from a trickle
-       of data lines. */
     private long secondStartMs;
     private long bytesThisSecond;
     private long mostInASecond;

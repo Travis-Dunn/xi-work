@@ -25,7 +25,7 @@ public class Loader {
 
     public static final int DEVICE_ID_X4 = 2;
 
-    /* The XQ2's lexicon says 1. Nothing I have seen assigns the XQ2 an
+    /* The XQ2's lexicon says 1. No document found assigns the XQ2 an
        ID; this follows the order the SoW lists the plugins in (XQ2, X4,
        XF), with the X4 already being 2. */
     public static final int DEVICE_ID_XQ2 = 1;

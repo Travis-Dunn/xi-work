@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The X4's configuration as read from the device when J1 connected
- * (SoW #14). One read is shared by the Hardware, Configuration and Data
- * screens; it is not refreshed while connected.
+ * The X4's configuration as read from the device (SoW #14): when J1
+ * connects, and again by every Configure X4 and Restore Data Defaults.
+ * The latest read is shared by the Hardware, Configuration and Data
+ * screens.
  * <p>
  * Values are kept as text, exactly as the plugin returned them. A value
  * that could not be read is {@code null} and is named in

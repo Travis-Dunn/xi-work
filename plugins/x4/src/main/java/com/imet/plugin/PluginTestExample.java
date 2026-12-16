@@ -18,9 +18,8 @@ public class PluginTestExample implements PluginTest {
        only once per publishing cycle, about every 0.7 s, and a command
        still waiting when another arrives is lost: /DPF=4 followed 150 ms
        later by /DPF? got the reply to /DPF? and never took the 4 (real
-       X4, 2026-11-12). An assignment has no reply to wait for, so the
-       only way to let it through is to stay quiet for longer than a
-       cycle. */
+       X4). An assignment has no reply to wait for, so the only way to
+       let it through is to stay quiet for longer than a cycle. */
     private static final long ASSIGNMENT_SETTLE_MS = 1500;
 
     /* How long to wait for the X4 to say an erase is finished. The manual
@@ -29,7 +28,7 @@ public class PluginTestExample implements PluginTest {
     private static final long ERASE_TIMEOUT_MS = 30000;
 
     /* What the X4 says instead of erasing while data publishing is on
-       (real X4, 2026-12-02; the manual doesn't mention it):
+       (real X4; the manual doesn't mention it):
          Erasing Data...
          Data publishing must be turned OFF before card can be erased...
        Matched on its start only, in case the ending differs. */
