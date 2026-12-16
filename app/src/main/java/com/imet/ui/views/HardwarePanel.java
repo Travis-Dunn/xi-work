@@ -758,13 +758,15 @@ public class HardwarePanel extends JPanel {
 
                     openedConnection = connection;
 
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
+                    // A LinkageError is a plugin jar or serial library
+                    // that doesn't match this build.
                     Console.log("J1 connect failed: " + e);
                     // The port may already be open (the handshake passed
                     // but a later step failed), so release it or the next
                     // attempt finds the port busy.
                     connection.disconnect();
-                    errorMessage = e.getMessage();
+                    errorMessage = describe(e);
                 }
                 if (openedConnection != null && openedConnection.isLost()) {
                     // The cable came out while the settings were read.
@@ -824,6 +826,15 @@ public class HardwarePanel extends JPanel {
     // ────────────────────────────────────────────────────────────────────────
     //  A connection lost (its cable pulled out)
     // ────────────────────────────────────────────────────────────────────────
+
+    /** Why a connection attempt failed, in words; never null. */
+    private static String describe(Throwable e) {
+        if (e instanceof LinkageError) {
+            return "The plugin or serial library does not match this version of the"
+                    + " application (" + e.getClass().getSimpleName() + ").";
+        }
+        return (e.getMessage() != null) ? e.getMessage() : e.getClass().getSimpleName();
+    }
 
     private static String lostMessage(String what, String port) {
         return "The connection to the " + what + " on " + port + " was lost.<br><br>"
@@ -993,8 +1004,9 @@ public class HardwarePanel extends JPanel {
                             () -> onJ3Lost(connection, selectedPort)));
                     connection.connect(selectedPort, finalBaudRate);
                     opened = connection;
-                } catch (Exception e) {
-                    errorMessage = e.getMessage();
+                } catch (Exception | LinkageError e) {
+                    Console.log("J3 connect failed: " + e);
+                    errorMessage = describe(e);
                 }
                 return null;
             }
@@ -1112,10 +1124,10 @@ public class HardwarePanel extends JPanel {
                     connection.connect(selectedPort);
                     settings = connection.readSettings();
                     opened = connection;
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     Console.log("XQ2 connect failed: " + e);
                     connection.disconnect();
-                    errorMessage = e.getMessage();
+                    errorMessage = describe(e);
                 }
                 if (opened != null && opened.isLost()) {
                     // The cable came out while the settings were read.
