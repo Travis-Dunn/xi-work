@@ -1,6 +1,6 @@
 # X4 data line: column mapping for the Data screen
 
-Reference for SoW 205196 Rev 03 items #27–#32. Sources: X4 manual
+Reference for SoW 205196 Rev 05 items #27–#32. Sources: X4 manual
 252100.0200 Rev 12, sections 3.3.1, 3.3.4, 3.3.5 and chapter 4; SoW
 Figure 3-1 (iMet-XS Data screen).
 
@@ -19,8 +19,8 @@ Figure 3-1 (iMet-XS Data screen).
 
 So the column layout cannot be known until XI has read `/CBD?` and
 `/CJ4?`–`/CJ9?`. That is why #27 says to show nothing until the
-settings have been retrieved. Note: ConfigurationPanel's fetch does not
-poll `/CBD?` yet.
+settings have been retrieved. They are read when J1 connects and again
+by every Configure X4.
 
 ## Bitmasks (manual 3.3.1)
 

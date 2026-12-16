@@ -1,4 +1,4 @@
-# Handoff: iMet-XI / X4 work (as of 2026-11-23)
+# Handoff: iMet-XI (as of 2026-12-16)
 
 ## Who and what
 
@@ -7,8 +7,8 @@ Java/Swing rewrite of the client's iMet-XS app (XS source is lost). XI
 configures and reads data from InterMet's X-series devices (X4 first, then
 XQ2, maybe XF) through device plugins. Work is governed by SoW 205196 Rev 05
 (Rev 04 added the XQ2, #40–#56; Rev 05 defined #22).
-The X4 manual is 252100.0200 Rev 12. Ask me for either PDF if it's not
-attached.
+The X4 manual is 252100.0200 Rev 12 and the XQ2 manual 252013 Rev 13. Ask
+me for a PDF if it's not attached.
 
 How I like to work: go slowly and explain every step and why. Keep changes
 small, and let me review diffs before anything big. Use your judgement where
@@ -37,10 +37,11 @@ when work drifts into pluginBase/framework territory.
 - Modules:
   - `plugin-api`: shared `PluginTest` and `PluginTransport`
   - `app`: the Swing app
-  - `plugins/x4`: the plugin and `lexicons/lexicon.json`
+  - `plugins/x4`: the X4 plugin and `lexicons/lexicon.json`
+  - `plugins/xq2`: the XQ2 plugin and `lexicons/lexicon-xq2.json`
   - `distribution`: stages a runnable folder plus a zip
-- Stack: Java 17, jssc 2.9.5 (serial), FlatLaf, Jackson. `slf4j-nop` silences
-  jssc's SLF4J warning.
+- Stack: Java 17, jssc 2.9.5 (serial), FlatLaf, Jackson, JFreeChart.
+  `slf4j-nop` silences jssc's SLF4J warning.
 - **Build:** from the root, `mvn clean package` (or `verify`). That produces:
   - the runnable folder `distribution/target/xi-work/`
   - the portable zip `distribution/target/xi-work-0.3.1.zip` (needs Java 17+)
@@ -58,10 +59,15 @@ when work drifts into pluginBase/framework territory.
   - Serial access needs the `dialout` group.
 - **Line endings:** Java sources use CRLF, and several have no final newline.
   Keep both; don't reformat files. The lexicon, POMs and docs use LF.
-- The app finds `plugins/` and `lexicons/` via `AppPaths`, in this order: the
-  `imet.home` property, then jpackage's `app.dir`, then `user.dir`.
-- `Loader` loads the lexicon, then the jar it names. The class name
-  `com.imet.plugin.PluginTestExample` is hardcoded.
+- `AppPaths` gives the app's home (for the lexicon/plugin indicators, the
+  Data folder and error messages), in this order: the `imet.home` property,
+  then jpackage's `app.dir`, then `user.dir`. **`Loader` does not use it**:
+  it reads `plugins.dir` / `lexicons.dir`, else the working directory. The
+  zip's scripts and the installer set things so both agree; see Deferred.
+- `Loader` loads each lexicon, then the jar it names. The plugin's class
+  comes from the jar's `Plugin-Class` manifest entry; a jar without one
+  (the X4's) is taken to hold `com.imet.plugin.PluginTestExample`. A jar
+  that doesn't match this build is skipped with a console message.
 - **Tabs:** each tab is its own device. Every J1 connection gets a plugin
   object of its own (`Loader.NewPluginX4()`): a plugin object holds one
   device's transport, and when the tabs shared one, both tabs' commands
@@ -116,7 +122,10 @@ skipping streamed data lines.
     `HYT271` / `SerialForward` for ports 4–9. The queries return the values
     the lexicon lists; the trailing bitmask is NOT returned. The commands
     take the port, then those same values, and always send a bitmask of 0.
-- **Lexicon** (`lexiconVersion` 0.4.0, 23 messages): 0.4.0 added
+- **Lexicon** (`lexiconVersion` 0.5.0, 15 messages): 0.5.0 removed the
+  eight messages the plugin never implemented (`serialPort`,
+  `forwardByteStream`, `restartDevice`, `firmwareVersion`,
+  `remoteFirmwareUpdate`, `enablePort`, `forwardBytesToJ6`/`J7`). 0.4.0 added
   `eraseSDCardData`'s third answer, 2 (refused, publishing is on). 0.3.0 added
   `sdCardDataSize`, gave `eraseSDCardData` a query form, and turned
   `getSDCardData` from a query into a command (my changes, not yet put to
@@ -138,6 +147,13 @@ skipping streamed data lines.
   (`X4SettingsWriter`), reads all the settings back, and repeats for any
   that still differ, up to three passes. It returns the names of any the X4
   still doesn't hold. The other screens are then given the new settings.
+  - If the settings held are incomplete (a query went unanswered), they are
+    read again first; if they still are, nothing is sent and the screen
+    says which could not be read.
+  - Numbers are compared to the seven significant digits both devices keep
+    (`SevenDigits`): a value is sent if it is a unit or more of the seventh
+    digit from the one held, and one just written is confirmed if it reads
+    back within two units.
   - The X4 never acknowledges an assignment, so the read-back is the check.
   - The plugin waits 1.5 s after every assignment before anything else can
     be sent (`ASSIGNMENT_SETTLE_MS`); see "How the X4 handles commands".
@@ -192,7 +208,10 @@ skipping streamed data lines.
   - While it runs: the button reads Cancel; the fields ignore J1 (the
     card's lines are old data); the J1 terminal and any PC log still get
     everything. Cancel only stops saving: the manual has no command to
-    stop the X4 sending.
+    stop the X4 sending. So after Cancel, or a failed write, the download
+    stays in place with its file closed, counting bytes, until
+    `CardDownload` sees the end; only then do the fields and buttons come
+    back.
   - Unknown until tried on a real X4: whether `/GET?` matches the bytes
     sent, how fast and how evenly the X4 sends, how long `/ERD` takes, and
     whether a data line can slip in just after `/GET` is sent (it would
@@ -214,38 +233,33 @@ skipping streamed data lines.
   - `tools/fake_x4.py` behaves this way by default (`--busy`).
 - **Activity indicator** (not in the SoW; my request, 2026-11-23): a
   line along the bottom of the window, shown only while manufacturing
-  features are enabled. It shows what the selected tab last sent on J1:
+  features are enabled. It shows what the selected tab last sent to its
+  device:
   "Sending /DPF?" for 2.5 s after each send, then "Idle. Last sent /DPF?
   at 14:03:22" in grey; blank when the tab isn't connected. The bytes
   come from `X4Connection.addSendListener`, attached before connecting so
   the handshake shows too (`ActivityBar`, `TabContentPanel.getLastSent`).
-- **Console:** every J1 op, raw byte, reply and plugin decision is logged with
-  timestamps. The lines don't say which tab they are from. The console
-  test menu (stdin) is OFF but kept: `CONSOLE_TEST_ENABLED` in `MainFrame`.
-  Before turning it on, give it a connection's plugin (see the comment
-  there); the object it uses now is not connected to anything.
+- **Console:** every J1 op, raw byte, reply and plugin decision is logged
+  with timestamps. The lines don't say which tab they are from.
 
-## Commits on the branch (oldest first)
-
-1. `962bb68` Turn off the console test (since turned back on); log J1/J3 traffic
-2. `513ca96` Plugin-loaded message; slf4j-nop
-3. `cd44cee` `docs/x4-data-format.md`: data column mapping and open questions
-4. `83f9d53` X4 Data screen layout (`X4DataPanel`)
-5. `1bb9d2b` J1 reader thread and J1 terminal (`TerminalPane`)
-6. `cc8dc3b` Transport fed from the reader
-7. `79d2c0a` Plugin q/c over the transport (hardcoded port removed)
-8. `261a0f3` `j3BaudRate` in the lexicon; `messageType_p`; plugin q/c/p
-9. `972abe8` App uses the plugin for the J3 baud and the Configuration fetch
-10. `4f91caf` `boardDataFormat`; lexicon return-token fixes
-
-## Wording (2026-12-15)
+## Wording
 
 The client asked for on-screen text (statuses, dialogs, tooltips) to be
 short and formal: no "Please", no chatty explanations, "did not confirm"
-rather than "did not say". All of it was reworded once to that standard;
-keep new text to it. The exception is the Restore Data Defaults info
-bubble, whose text is the SoW's (#22). QA's first report quotes some of
-the old wording.
+rather than "did not say". Keep new text to that, and to these habits:
+
+- A full sentence ends in a full stop. A bare state ("Synced", "Card
+  erased", "Not connected") has none, and neither does a message that ends
+  in a reason after a colon.
+- An ellipsis is one character (`\u2026`), for something in progress.
+- US spelling ("Canceled"). "OK", not "Ok".
+- An unexpected failure shows `ErrorHandler.reason(e)`, never the
+  exception's class name.
+- Errors on the Hardware screen are dialogs (my choice; the SoW's #6
+  suggests red text by the control. Revisit only if the client asks).
+
+The exception is the Restore Data Defaults info bubble, whose text is the
+SoW's (#22). QA's first report quotes some older wording.
 
 The window opens at 1500 × 950, or the screen's size if that is smaller.
 
@@ -300,7 +314,93 @@ was clear that plugins and lexicons have nothing to do with graphing.
   `tools/harness/graph.sh` drives the tab on made-up feeds (screenshots
   `out/graph-*.png`); `tools/harness/graph-devices.sh` runs it on the two
   fakes in two tabs.
+- **Gaps:** a Data screen calls `DataFeed.gap()` when its device is about
+  to go quiet (a card or memory download, an erase, the XQ2's stream
+  turned off), so the lines break there.
+- **Labels:** tick labels follow the size of the values as well as the
+  step (`NiceScale.format(step, largest)`), so a stationary latitude
+  reads 42.0000010, 42.0000015, not 4.2E1 throughout. Log-axis ticks are
+  written in full; log limits reached by scrolling or dragging are
+  rounded to two digits.
 - **Not done:** remembering a graph's setup between runs.
+
+## Guards and housekeeping (2026-12-16, pre-handoff sweep)
+
+- **Port auto-detection is gone.** The scanner that probed every serial
+  port for an X4 (the Hardware screen's "Detected" column, shown with
+  manufacturing features) was removed: it collided with the app's own
+  connections and wrote to unrelated devices. Manufacturing features now
+  show only the activity indicator, the XQ2's Erase Memory and its
+  terminal.
+- **Asking before interrupting.** Disconnect, closing a tab and closing
+  the window ask first ("Operation in Progress": the action, or Wait)
+  while settings are being written, a card or memory is being erased, or
+  a download is being saved. Each screen says what it is doing through
+  `activity()`; `TabContentPanel.confirmInterrupt` asks.
+- **Closing the window** (`MainFrame.exit`) disconnects every tab, so
+  logs and downloads are closed properly, then exits.
+- **A forced disconnect doesn't wait for the plugin.** `stopComm` is
+  given half a second; if the plugin is mid-call (an erase can hold it
+  for a minute or two), the transport is ended under it
+  (`X4Connection.stopPlugin`, `XQ2Connection.stopPlugin`). Interrupting
+  an X4 erase this way leaves data publishing off; the prompt says so.
+- **Product choice.** Clicking the selected product again does nothing,
+  and the other products are disabled while the tab is connected or
+  connecting.
+- **Nothing carries over between devices.** The X4 Configuration screen
+  is emptied when a connection arrives, and the XQ2's Configuration
+  section when one arrives or goes.
+- **Number fields** (`ui/NumberInput`): the four device spinners take
+  only a plain decimal number in range, with a full stop as the decimal
+  point on every system. Anything else stays in the field, a dialog
+  states the rule, and Configure refuses until it is corrected.
+- **The menu button** is one component (`ui/MenuButton`), on device tabs
+  and Graph tabs alike.
+- **Removed:** the stdin console test, unused dialogs, the empty
+  `com.imet.temp` package. Comments were pruned to those that record
+  something the code can't say.
+
+## Deferred
+
+Decided 2026-12-16 to leave these for after handoff, or for the client.
+
+Packaging and licence:
+- **jSSC is LGPL 3 and is merged into `xi-app.jar`.** JFreeChart (LGPL
+  2.1) was kept as a separate jar for that reason; jSSC should be treated
+  the same way, or the client told. Neither licence has been put to the
+  client yet.
+- **byte-buddy rides along by accident.** `jackson-databind` 2.17.0
+  declares it as a dependency by mistake, so about half of `xi-app.jar`
+  (10 MB unpacked) is unused. 2.17.1 or later drops it.
+- **`Loader` and `AppPaths` look in different places** (see Layout). Make
+  `Loader` use `AppPaths`; the `plugins.dir` / `lexicons.dir` options in
+  the installer profile then go.
+- **The installer's Data folder is `<install>\app\Data`**, not the SoW's
+  `[install directory]\Data` (#37), and not writable under Program
+  Files. The installer profile is untested since the Graph tab and the
+  XQ2 were added.
+- **Names on the deliverable:** `xi-work-<version>.zip` and its `xi-work`
+  folder, the app module's name "IMet-XI DEV", copyright 2025.
+- **No window icon** is set (XS shows InterMet's).
+
+Behaviour:
+- **Timestamps on graphed points** are when the screen handled the line,
+  not when it arrived, so lines that arrive together share a time.
+- **Graph series follow a channel by position.** After an X4 port's
+  sensor is changed, a series on that port continues under its old name.
+  Two devices with the same serial number can swap series when one
+  reconnects.
+- **CSV export** writes numbers as Java prints them (`5.0E-4`) and local
+  times without an offset.
+- **A card download that pauses for five seconds** is taken as ended;
+  what the X4 sends after that is shown as live data.
+- **A mark waiting for a line's end** is lost if the log is closed first.
+- **`DataLog` writes marks as ISO-8859-1**; other characters become `?`.
+- **Error dialogs are non-modal and always on top**, one per failure.
+- **The plugin class names** (`PluginTestExample`, `PluginTest`,
+  `LexiconTest`) are left as they are.
+- **Tests** cover parsing, formats and comparisons; nothing tests
+  `X4Connection`, `XQ2Connection` or the screens except the harnesses.
 
 ## XQ2 (SoW #10, #40–#56) status
 
@@ -311,11 +411,11 @@ X4 code is left alone where possible: `XQ2Connection` copies
 | # | Status |
 |---|---|
 | 10, 41 Hardware screen | Done: Connect opens 57600 8-N-1, the plugin asks `/SRN?`, the settings are read. Fake XQ2 only. |
-| 40 Plugin and lexicon | Done: `plugins/xq2`, 16 messages, lexicon `lexicon-xq2.json` (device ID 1, my guess). Replies follow the capture, not the manual. |
+| 40 Plugin and lexicon | Done: `plugins/xq2`, 16 messages, lexicon `lexicon-xq2.json` 0.4.0 (device ID 1, my guess). Replies follow the capture, not the manual. The SoW says to commit the plugin to the client's XQ2 plugin repo; it lives here in `plugins/xq2` until that is arranged. |
 | 42 One screen or two | One: `XQ2DataPanel`, with Configuration, Data and Memory sections. |
 | 43 Refresh the configuration | Done: on connect, after Configure XQ2 and after Restart XQ2. |
-| 44 Configure XQ2 | Done: sends only the settings that differ, then `/SAV`, reads back, names any not held. Everything is checked first, because the XQ2 stores some bad values as 0 instead of refusing them. |
-| 45 Data stream | Done: a switch, applied by Configure XQ2. It shows on when data lines are arriving (the XQ2 can't be asked). Not saved by the XQ2: it always streams after a restart. |
+| 44 Configure XQ2 | Done: sends only the settings that differ, then `/SAV`, reads back, names any not held. Everything is checked first, because the XQ2 stores some bad values as 0 instead of refusing them. Nothing is sent if the settings can't all be read. `saveConfiguration` has a query form that says whether the XQ2 answered `OK`; a save not confirmed is retried once, reported in red, and sent again by the next Configure XQ2 (`XQ2Connection.isSaveOwed`). |
+| 45 Data stream | Done: a switch, applied by Configure XQ2. It shows on when data lines are arriving (the XQ2 can't be asked). Not saved by the XQ2: it always streams after a restart. Until a data interval has passed since connecting or the last change, the screen can't tell whether it is streaming, and sends the switch's state to be sure. |
 | 46 Logging mode | Done: Disabled / GPS Only / Always. |
 | 47 Restart XQ2 | Done: `/RST`, waits 5 s, reads the settings again. |
 | 48 Serial number | Done, 1 to 99999999: the XQ2 refuses more than 8 digits. Agreed with me 2026-12-02; differs from the SoW's 32 bits. |
@@ -324,7 +424,7 @@ X4 code is left alone where possible: `XQ2Connection` copies
 | 51 Data rate | Done as "Seconds Between Data Points", 1 to 9999. |
 | 52 Humidity offset | Done, in percent, −99.9 to 99.9 (the XQ2 counts tenths, not the manual's hundredths). |
 | 53 Live data | Done, in #54's units (`XQ2Packet`). |
-| 54 Get From Memory | Done: `/CNT?`, a save dialog, `/STP`, `/RDB`, rows written as packets arrive, progress bar and Cancel, then `/STA` if it was streaming (`XQ2MemoryDownload`). The header leaves out the stray spaces the SoW's text has after some commas. |
+| 54 Get From Memory | Done: `/CNT?`, a save dialog, the file created, `/STP` (always), `/RDB`, rows written as packets arrive, progress bar and Cancel, then `/STA` unless the stream was known to be off (`XQ2MemoryDownload`). The header leaves out the stray spaces the SoW's text has after some commas. |
 | 55 Memory usage and packet count | Done: on connect and every 30 s; `/MEM?` is tenths of a percent. |
 | 56 Serial number display | Done: on connect and after each change. |
 | Not in the SoW | Erase Memory (`/ERA`), with a confirmation; shown only with manufacturing features on. |
@@ -353,8 +453,6 @@ XQ2.
   goes as `0`; the erase takes about a minute of silence; `/MEM?` is
   tenths of a percent. It erased my XQ2's memory (the first capture has a
   copy).
-- **Not in the SoW:** an erase-memory control for the XQ2. The plugin
-  has `eraseMemory`; whether the screen gets a button is undecided.
 - **Tests:** `tools/harness/xq2.sh` runs the app against
   `tools/fake_xq2.py`; the plugin has unit tests that replay the
   capture's replies.
@@ -372,7 +470,7 @@ XQ2.
 | 33 J1 terminal | Done (ASCII, 2000-line history, follows only at the bottom). |
 | 34 J3 terminal | Done: `J3Connection` has its own reader thread feeding the J3 terminal. Tested on the fake X4 only (no J3 cable). |
 | 35 Erase Card | Done: asks first, sends `/ERD` (pausing data publishing if the X4 refuses for it), then shows "Card erased" or "Card not detected". The pause has run on the fake X4 only. |
-| 36 Get from Card + progress | Done: `/GET?` for the size, a save dialog, then `/GET`; the bytes are saved as they arrive, with a progress bar and Cancel. Fake X4 only; see "The microSD card". |
+| 36 Get from Card + progress | Done: `/GET?` for the size, a save dialog, then `/GET`; the bytes are saved as they arrive, with a progress bar and Cancel. After Cancel the file is closed at once, but the screen goes on treating J1 as card data (fields, graphs and buttons held) until the X4 stops sending. Fake X4 only; see "The microSD card". |
 | 37 Start/Stop Logging | Done. Records J1 byte for byte (`DataLog`); the save dialog opens in `<install dir>/Data` with a timestamped `.txt` name. Stops on disconnect. |
 | 38 Mark | Done. `Mark: <text>\r\n` on a line of its own: a mark made mid-line waits for that line's end. Enter in the field also marks. |
 | 39 X4 picture | Done. |
@@ -421,9 +519,10 @@ I checked the layout against XS on Windows; it looks good.
      - Can commands be dropped while publishing?
      - Did XS turn TDP off for configuration reads?
      - Could GPS state matter? (0 vs 10 satellites on different days.)
-2. **DPF=10 gives `DPF=ERR`.** The manual says "between 0 and 10". The
-   Configuration spinner now stops at 9.99 (QA's note on #18). What the
-   firmware's real upper limit is, is still a question for the client.
+2. **DPF=10 gives `DPF=ERR`.** The manual says "between 0 and 10" in
+   3.3.6, and "a maximum of five (5) Hz" in 2.2.3. The Configuration
+   spinner stops at 9.99 (QA's note on #18). What the firmware's real
+   upper limit is, is still a question for the client.
 3. **#14: poll on connect.** Done 2026-11-12 (see Architecture). Still
    open: the client asked for a cache that re-reads whenever something
    changes; for now it is read once per connection.
@@ -433,11 +532,10 @@ I checked the layout against XS on Windows; it looks good.
 5. **Data parser (#28–#32).** Done 2026-11-12; rules and limits are in
    `docs/x4-data-format.md`. Still open there: the date label, serial
    forward, reserved IDs, and port bitmasks (assumed 0, see item 4).
-6. **Connect error handling.** The J1 Connect `SwingWorker` catches only
-   `Exception`. An `Error` (e.g. `AbstractMethodError` from a stale plugin
-   jar, or jssc's `UnsatisfiedLinkError`) leaves the UI saying "connected".
-   Related offer: warn at load time if the plugin jar's build version doesn't
-   match the app's.
+6. **Connect error handling.** Done 2026-12-16: the J1, J3 and XQ2
+   connect workers report a `LinkageError` (a stale plugin jar, jssc's
+   `UnsatisfiedLinkError`) as a failed connection. Still an offer: warn at
+   load time if the plugin jar's build version doesn't match the app's.
 7. **Unplugged cable.** Done 2026-12-15 (QA's note on #6), for J1, J3 and
    the XQ2. jSSC doesn't announce a port that has gone: it reports -1
    bytes waiting, and a write returns false. Both were being ignored
@@ -452,10 +550,10 @@ I checked the layout against XS on Windows; it looks good.
    sidesteps pluginBase's one-transport-per-device model rather than
    fitting it. If Configure X4 changes the J3 baud while J3 is connected,
    J3 is disconnected with a notice.
-9. **Lexicon odds and ends:**
-   - `forwardBytesToJ6`/`J7` list `return_p` on query/command messages.
-   - `enablePort` `_p` isn't implemented.
-   - Bump `lexiconVersion`?
+9. **Lexicon odds and ends.** Done 2026-12-16: the unimplemented
+   messages are gone (0.5.0). Left: every `messagePanelClass` is `"..."`,
+   and the token types are loose (`configurePortToHYT271` is typed `int`
+   but takes `0x28`).
 10. **`notes.txt`** (SoW requirement status and client questions) didn't come
     across from the old repo.
 11. **Test tools.** The rounded-button code is duplicated per panel; a shared
@@ -497,9 +595,13 @@ I checked the layout against XS on Windows; it looks good.
 ## Suggested next steps
 
 1. A session on a real X4: Configure X4 (paced), Restore Data Defaults,
-   Erase Card, Get from Card (compare the saved file with the card's
-   log.dat), and J3 with the J3-to-USB cable.
-2. Before release: settle the frequency limit (open item 2);
-   connection-state errors (open items 6, 7).
-3. Tell the client about the lexicon changes in 0.3.0.
-4. XQ2 (#40–#56), new in Rev 04.
+   Erase Card, Get from Card and Cancel part way (compare the saved file
+   with the card's log.dat), and J3 with the J3-to-USB cable.
+2. A session on a real XQ2: everything past Connect. Configure, Restart
+   (it waits 5 s; the captures show one reply at 12 s), Get From Memory,
+   Erase Memory.
+3. Pull a real cable on Windows (open item 7).
+4. Settle the frequency limit (open item 2).
+5. Tell the client about the lexicon changes: X4 0.3.0 to 0.5.0, XQ2
+   0.4.0 (`saveConfiguration`'s query form).
+6. The Deferred list below.
